@@ -134,3 +134,31 @@ button{cursor:pointer}
 .ef-llamativos .tarjeta-modulo.grande,.ef-llamativos .btn.cobrar{animation:brillo 2.2s ease-in-out infinite}
 @keyframes brillo{0%,100%{box-shadow:0 0 0 0 rgba(232,176,75,0)}50%{box-shadow:0 0 18px 3px rgba(232,176,75,.6)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- Módulos ---------- */
+.panel{background:var(--tarjeta);border:1px solid var(--borde);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+.panel h2{margin:0}
+.filtros{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+.filtros button{flex:none;border:1px solid var(--borde);background:var(--tarjeta);border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px}
+.filtros button[aria-pressed="true"]{background:var(--boton);color:var(--tinta-boton);border-color:var(--boton)}
+.renglon select,.renglon input[type=number],.hoja .renglon select,.hoja .info input{height:44px;border:1px solid #D9D6CE;border-radius:10px;padding:0 10px;font-size:15px;background:#fff;color:#15171C;width:100%}
+.renglon input[type=number]{width:auto}
+.fila-boton{display:flex;gap:8px;align-items:flex-end}.fila-boton .campo{flex:1}.fila-boton .btn{height:50px}
+textarea{border:1px solid #D9D6CE;border-radius:12px;padding:10px 14px;font-size:16px;background:#fff;color:#15171C}
+.barras{display:flex;align-items:flex-end;gap:6px;height:170px;padding:10px;background:var(--tarjeta);border:1px solid var(--borde);border-radius:16px;overflow-x:auto}
+.barra{flex:1;min-width:22px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.barra i{display:block;width:100%;background:var(--boton);border-radius:6px 6px 2px 2px}
+.barra small{font-size:10px;color:var(--suave);white-space:nowrap}
+.fases{display:flex;gap:3px;margin-top:6px}
+.fases i{flex:1;height:5px;border-radius:3px;background:var(--borde)}
+.fases i.hecha{background:var(--ok)}.fases i.actual{background:var(--acento)}
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.galeria .foto{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit}
+.galeria img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;background:var(--borde)}
+.galeria span{font-size:12px;color:var(--suave)}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding:4px 0}
+.msj{margin:0;padding:10px 14px;border-radius:16px;max-width:85%;line-height:1.4}
+.msj.ella{background:var(--tarjeta);border:1px solid var(--borde);align-self:flex-start}
+.msj.yo{background:var(--boton);color:var(--tinta-boton);align-self:flex-end}
+.contenido h2:not(:first-child){margin-top:22px}
+.barra{max-width:56px}
