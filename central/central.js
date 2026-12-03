@@ -183,6 +183,7 @@ async function hojaNegocio(n) {
     if (n.estado === 'bloqueado') acciones.append(el('button', { class: 'btn sec', on: async () => { const { error } = await sb.rpc('central_desbloquear', { p_negocio: n.id }); if (error) return aviso(mensajeError(error)); recargar('App desbloqueada'); }, text: 'Desbloquear' }));
     else acciones.append(el('button', { class: 'btn peligro', on: () => hojaBloquear(n, recargar), text: 'Bloquear' }));
     acciones.append(el('button', { class: 'btn sec', on: () => hojaModulo(n, recargar), text: 'Activar módulo' }));
+    if (n.estado === 'activo') acciones.append(el('button', { class: 'btn sec', on: () => avisarActivacion(n, true), text: 'Mandar enlace de su app' }));
   }
   if (esSuper()) acciones.append(el('button', { class: 'btn peligro', on: () => hojaEliminar(n, recargar), text: n.estado === 'cancelado' ? 'Recuperar o borrar' : 'Eliminar app' }));
   if (wa) acciones.append(el('a', { class: 'btn sec', href: wa, target: '_blank', rel: 'noopener', text: 'WhatsApp' }));
@@ -211,11 +212,35 @@ async function hojaPago(n, alTerminar) {
     const { error } = await sb.rpc('central_marcar_pagado', { p_negocio: n.id, p_monto: v, p_nota: nota.value.trim() || null });
     btn.disabled = false;
     if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
-    cerrar(); alTerminar(n.estado === 'pendiente_pago' ? `${n.nombre} ya está activa` : 'Pago registrado');
+    cerrar();
+    if (n.estado === 'pendiente_pago') { await alTerminar(`${n.nombre} ya está activa`); avisarActivacion(n); }
+    else alTerminar('Pago registrado');
   });
   const cerrar = hoja('Registrar pago', [
     el('p', { class: 'ayuda', text: n.estado === 'pendiente_pago' ? `Al confirmar, ${n.nombre} se activa y su próximo cobro queda en 30 días.` : `El próximo cobro pasa de ${fecha(n.proximo_cobro)} a 30 días después (si lleva meses sin pagar, 30 días desde hoy).` }),
     el('label', { class: 'campo' }, ['Monto recibido', monto]), el('label', { class: 'campo' }, ['Nota', nota]), err, btn]);
+}
+// Al aprobar: el correo sale solo (Edge Function) y el WhatsApp queda listo para mandar con un toque
+const enlaceApp = (n) => `https://app.knovagt.com/?n=${n.slug}`;
+function waActivacion(n) {
+  const tel = String(n.telefono || '').replace(/\D/g, '');
+  if (!tel) return null;
+  const txt = `¡Hola! ${n.nombre} ya está lista 🎉\nEntra a tu app aquí con tu correo ${n.correo_dueno}:\n${enlaceApp(n)}\n\nTip: ábrela en tu teléfono y elige "Agregar a pantalla de inicio".\n— KNOVA`;
+  return `https://wa.me/${tel.length === 8 ? '502' + tel : tel}?text=${encodeURIComponent(txt)}`;
+}
+async function avisarActivacion(n, reenviar = false) {
+  const estado = el('p', { class: 'ayuda', text: `Mandando el correo a ${n.correo_dueno}…` });
+  const wa = waActivacion(n);
+  const cerrar = hoja(reenviar ? 'Aviso de activación' : `${n.nombre} ya está activa`, [
+    estado,
+    wa ? el('a', { class: 'btn acento ancho', href: wa, target: '_blank', rel: 'noopener', text: 'Mandar el enlace por WhatsApp' }) : el('p', { class: 'ayuda', text: 'No dejó WhatsApp: solo se avisa por correo.' }),
+    el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: 'Enlace de su app' }), el('span', { text: enlaceApp(n) })])]),
+    el('button', { class: 'btn sec ancho', text: 'Listo', on: () => cerrar() })
+  ]);
+  const { data, error } = await sb.functions.invoke('avisar-activacion', { body: { negocio_id: n.id, reenviar } });
+  let msg = data?.error || (error && (await error.context?.json?.().catch(() => null))?.error) || error?.message;
+  estado.textContent = data?.ok ? (data.ya_enviado ? `El correo ya se había mandado a ${n.correo_dueno}.` : `✓ Correo enviado a ${n.correo_dueno}.`) : `No se pudo mandar el correo: ${msg || 'error desconocido'}`;
+  estado.style.color = data?.ok ? 'var(--ok, #1F6B45)' : 'var(--mal, #B42318)';
 }
 function hojaBloquear(n, alTerminar) {
   const motivo = el('input', { placeholder: 'Ej. Falta de pago desde noviembre' });
