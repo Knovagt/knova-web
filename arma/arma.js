@@ -251,7 +251,7 @@ async function siguiente() {
   const { error: e } = await sb.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
   sig.disabled = false;
   if (e) { error(/rate|seconds/i.test(e.message) ? 'Espera un minuto antes de pedir otro enlace.' : 'No pudimos mandar el correo. Intenta de nuevo en un momento.'); pintar(); return; }
-  set({ enviado: true });
+  set({ enviado: true, enviadoEn: Date.now() });
 }
 
 let creando = false;
@@ -259,6 +259,9 @@ async function crearSiHaySesion() {
   if (creando || s.creado || !s.enviado) return;
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return;
+  // Solo crea si esta sesión viene del enlace que pedimos aquí (no de una sesión vieja del mismo navegador)
+  const entro = Date.parse(session.user?.last_sign_in_at || 0);
+  if (!s.enviadoEn || !(entro >= s.enviadoEn - 120000)) return;
   creando = true;
   if (s.paso !== 6) set({ paso: 6 });
   ['resumen', 'correo', 'lista'].forEach((f) => { $('fase-' + f).hidden = true; }); $('fase-creando').hidden = false;
