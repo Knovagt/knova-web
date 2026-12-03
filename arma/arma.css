@@ -134,3 +134,4 @@ button{cursor:pointer}
 a.opcion{text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 a.opcion.alta{align-items:flex-start;justify-content:flex-start}
 #pago .caja strong:first-child{font-size:15px}
+#lista-wa{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#1F6B45;border-color:#BFE3CF;width:100%}#lista-wa[hidden]{display:none}
