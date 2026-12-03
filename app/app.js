@@ -46,7 +46,12 @@ function icono(nombre, tam = 22) {
 }
 let avisoT;
 function aviso(texto) { const a = document.getElementById('aviso'); a.textContent = texto; a.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => { a.hidden = true; }, 2800); }
-const mensajeError = (e) => (e && e.message) ? e.message.replace(/^.*?:\s(?=[A-ZÁÉÍÓÚ¿])/, '') : 'Algo salió mal. Intenta de nuevo.';
+const mensajeError = (e) => {
+  const m = String(e?.message || '');
+  if (/stock insuficiente/i.test(m)) return 'No hay suficientes existencias de uno de los productos. Revisa las cantidades.';
+  if (/jwt|session|not authenticated|no autenticado/i.test(m)) return 'Tu sesión se venció. Cierra sesión y vuelve a entrar.';
+  return m ? m.replace(/^.*?:\s(?=[A-ZÁÉÍÓÚ¿])/, '') : 'Algo salió mal. Intenta de nuevo.';
+};
 
 // ---------- Sin internet: caché local y cola de ventas ----------
 // Si no hay señal, la app abre con lo último que vio y guarda las ventas en una cola.
@@ -69,15 +74,14 @@ async function sincronizar() {
   if (!pendientes.length) return;
   sincronizando = true; pintarBandas();
   let subidas = 0;
-  for (const v of pendientes) {
+  try { for (const v of pendientes) {
     const { error } = await sb.rpc('registrar_venta', { p_items: v.items.map(({ nombre, ...i }) => i), p_pagos: v.pagos, p_id: v.id, p_nit: v.nit, p_offline: true, p_creado_en: v.creado_en });
     if (error && esRed(error)) break;
     const resto = cola().map((x) => x.id === v.id ? (error ? { ...x, error: mensajeError(error) } : null) : x).filter(Boolean);
     guardarCola(resto);
     if (!error) subidas++;
-  }
-  sincronizando = false;
-  if (subidas) { E.cargado.productos = false; aviso(subidas === 1 ? 'Se subió 1 venta hecha sin internet' : `Se subieron ${subidas} ventas hechas sin internet`); if (raiz.querySelector('.app')) pintarApp(); }
+  } } finally { sincronizando = false; }
+  if (subidas) { E.cargado.productos = false; aviso(subidas === 1 ? 'Se subió 1 venta hecha sin internet' : `Se subieron ${subidas} ventas hechas sin internet`); if (raiz.querySelector('.app') && ['inicio', 'ventas'].includes(E.pantalla)) pintarApp(); else pintarBandas(); }
   else pintarBandas();
 }
 
@@ -103,6 +107,8 @@ function aplicarTema(n) {
   if (n?.nombre) document.title = n.nombre;
   const nivel = n?.ajustes?.efectos?.nivel || 'suaves';
   document.body.className = 'ef-' + nivel;
+  document.body.style.backgroundImage = ''; document.body.style.backgroundSize = '';
+  if (t.imagen_fondo === 'foto') { const velo = f ? 'rgba(0,0,0,.6),rgba(0,0,0,.6)' : 'rgba(255,255,255,.82),rgba(255,255,255,.82)'; document.body.style.backgroundImage = `linear-gradient(${velo}),` + (t.foto_fondo ? `url(${JSON.stringify(t.foto_fondo)})` : `repeating-linear-gradient(135deg,${acento}33 0 6px,transparent 6px 12px)`); document.body.style.backgroundSize = t.foto_fondo ? 'cover' : ''; }
   if (t.imagen_fondo === 'patron') { document.body.style.backgroundImage = `radial-gradient(${f ? 'rgba(255,255,255,.08)' : 'rgba(21,23,28,.07)'} 1px, transparent 1.5px)`; document.body.style.backgroundSize = '14px 14px'; }
 }
 function logo(n, clase = 'logo') {
@@ -119,13 +125,16 @@ function efectoVenta() {
     for (let i = 0; i < 36; i++) { const p = el('i'); p.style.left = Math.random() * 100 + '%'; p.style.background = col[i % col.length]; p.style.setProperty('--dx', (Math.random() * 160 - 80) + 'px'); p.style.animationDelay = Math.random() * 0.3 + 's'; caja.append(p); setTimeout(() => p.remove(), 1800); }
   }
   if (ef.sonidos !== false) try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ac = (efectoVenta.ac ||= new (window.AudioContext || window.webkitAudioContext)());
+    if (ac.state === 'suspended') ac.resume();
     [[1318.5, 0], [1760, 0.09]].forEach(([fr, t]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = fr; g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.35); o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.4); });
   } catch { /* sin audio */ }
 }
 
 // ---------- Arranque ----------
-async function arrancar() {
+let arrancando = null;
+function arrancar() { return (arrancando ||= arrancarYa().finally(() => { arrancando = null; })); }
+async function arrancarYa() {
   const { data: { session } } = await sb.auth.getSession();
   E.sesion = session;
   if (!session) {
@@ -157,7 +166,7 @@ async function arrancar() {
   if (neg.estado === 'pendiente_pago') return pantallaPago();
   if (neg.estado === 'bloqueado' || neg.estado === 'cancelado') return pantallaBloqueado();
   const inicio = new URLSearchParams(location.hash.slice(1)).get('p');
-  E.pantalla = PANTALLAS[inicio] ? inicio : 'inicio';
+  E.pantalla = visibles().includes(inicio) ? inicio : 'inicio';
   pintarApp();
   sincronizar();
 }
@@ -221,7 +230,12 @@ function pantallaBloqueado() {
     el('button', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', on: salir, text: 'Salir' })
   ])));
 }
-async function salir() { await sb.auth.signOut(); location.href = location.pathname; }
+async function salir() {
+  if (cola().length && !confirm('Tienes ventas sin subir. Si cierras sesión se quedan en este teléfono hasta que vuelvas a entrar. ¿Cerrar sesión?')) return;
+  try { localStorage.removeItem('knova:sesion-usuario'); } catch { /* nada */ }
+  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sin internet */ }
+  location.href = location.pathname + location.search;
+}
 
 // ---------- Marco de la app ----------
 const PANTALLAS = {
@@ -288,10 +302,11 @@ function hojaRechazadas() {
 // ---------- Datos ----------
 async function cargarProductos(forzar) {
   if (E.cargado.productos && !forzar) return;
-  const [{ data: ps, error }, { data: st }] = await Promise.all([
+  const [{ data: ps, error: e1 }, { data: st, error: e2 }] = await Promise.all([
     sb.from('productos').select('id,nombre,precio,costo,stock_minimo,sku,codigo_barras,unidad,categoria_id').is('borrado_en', null).eq('activo', true).order('nombre').limit(1000),
     sb.from('v_stock').select('producto_id,cantidad').limit(5000)
   ]);
+  const error = e1 || e2;
   if (error) {
     const c = leerLocal(claveNeg('productos'));
     if (!esRed(error) || !c) throw error;
@@ -360,21 +375,36 @@ async function pInicio(c) {
   } catch (e) { ult.replaceChildren(el('p', { class: 'error', text: mensajeError(e) })); }
 }
 const cifra = (k, v) => el('div', { class: 'cifra' }, [el('span', { text: k }), el('strong', { text: v })]);
+let turnoBusca = 0;
 async function buscarGlobal(res) {
+  const turno = ++turnoBusca;
   const t = E.busca.trim().toLowerCase();
   if (!t) return res.replaceChildren();
   const acciones = visibles().filter((k) => k !== 'inicio' && (texto(k).toLowerCase().includes(t) || PANTALLAS[k].desc.toLowerCase().includes(t)))
     .map((k) => el('button', { class: 'renglon', on: () => ir(k) }, [icono(PANTALLAS[k].icono), el('div', { class: 'info' }, [el('strong', { text: texto(k) }), el('span', { text: PANTALLAS[k].desc })])]));
   if (E.modulos.includes('inventario')) { try { await cargarProductos(); } catch { /* sin productos */ } }
+  if (turno !== turnoBusca) return;   // ya escribió otra cosa
   const prods = filtrar(E.productos, t, ['nombre', 'sku', 'codigo_barras']).slice(0, 8).map((p) =>
-    el('button', { class: 'renglon', on: () => { E.carrito = []; agregar(p); ir('vender'); } }, [icono('productos'), el('div', { class: 'info' }, [el('strong', { text: p.nombre }), el('span', { text: `Quedan ${fmtCant(E.stock[p.id])} · toca para venderlo` })]), el('span', { class: 'num', text: q(p.precio) })]));
+    el('button', { class: 'renglon', on: () => { E.carrito = []; if (agregar(p)) ir('vender'); } }, [icono('productos'), el('div', { class: 'info' }, [el('strong', { text: p.nombre }), el('span', { text: `Quedan ${fmtCant(E.stock[p.id])} · toca para venderlo` })]), el('span', { class: 'num', text: q(p.precio) })]));
   res.replaceChildren(...acciones, ...prods);
   if (!acciones.length && !prods.length) res.append(el('div', { class: 'vacio', text: `No encontré "${E.busca}".` }));
 }
 const fmtCant = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 });
 
 // ---------- Vender ----------
-function agregar(p) { const i = E.carrito.find((x) => x.id === p.id); if (i) i.cantidad += 1; else E.carrito.push({ id: p.id, nombre: p.nombre, precio: Number(p.precio), cantidad: 1 }); }
+const negativoPermitido = () => E.negocio?.ajustes?.permitir_stock_negativo === true;
+function hayPara(id, cantidad) {
+  if (negativoPermitido() || cantidad <= (E.stock[id] || 0)) return true;
+  const p = E.productos.find((x) => x.id === id);
+  aviso((E.stock[id] || 0) <= 0 ? `${p?.nombre || 'Ese producto'} está agotado` : `Solo quedan ${fmtCant(E.stock[id])} de ${p?.nombre || 'ese producto'}`);
+  return false;
+}
+function agregar(p) {
+  const i = E.carrito.find((x) => x.id === p.id);
+  if (!hayPara(p.id, (i ? i.cantidad : 0) + 1)) return false;
+  if (i) i.cantidad += 1; else E.carrito.push({ id: p.id, nombre: p.nombre, precio: Number(p.precio), cantidad: 1 });
+  return true;
+}
 async function pVender(c) {
   enCarga(c);
   try { await cargarProductos(); } catch (e) { return falla(c, e); }
@@ -422,7 +452,7 @@ function hojaCarrito(alCambiar) {
       el('div', { class: 'cantidad' }, [
         el('button', { 'aria-label': 'Quitar uno', on: () => { i.cantidad -= 1; if (i.cantidad <= 0) E.carrito = E.carrito.filter((x) => x !== i); pintar(); alCambiar(); } }, '−'),
         el('span', { text: fmtCant(i.cantidad) }),
-        el('button', { 'aria-label': 'Agregar uno', on: () => { i.cantidad += 1; pintar(); alCambiar(); } }, '+')])])));
+        el('button', { 'aria-label': 'Agregar uno', on: () => { if (!hayPara(i.id, i.cantidad + 1)) return; i.cantidad += 1; pintar(); alCambiar(); } }, '+')])])));
     if (!E.carrito.length) { cerrar(); }
   };
   const cerrar = hoja('Tu venta', [lista, el('button', { class: 'btn sec ancho', on: () => { E.carrito = []; alCambiar(); cerrar(); }, text: 'Vaciar venta' })]);
@@ -504,10 +534,12 @@ function hojaProducto(p, alGuardar) {
     const nombre = f.nombre.value.trim(), precio = Number(f.precio.value || 0), costo = Number(f.costo.value || 0), cant = Number(f.cantidad.value || 0);
     if (nombre.length < 2) { err.textContent = 'Escribe el nombre del producto.'; err.hidden = false; return; }
     if (!navigator.onLine) { err.textContent = 'Necesitas internet para guardar productos. Puedes seguir vendiendo mientras tanto.'; err.hidden = false; return; }
+    if (!nuevo && cant < 0 && (E.stock[p.id] || 0) + cant < 0 && !negativoPermitido()) { err.textContent = `Solo tienes ${fmtCant(E.stock[p.id])}: no puedes restar ${fmtCant(-cant)}.`; err.hidden = false; return; }
+    if (nuevo && cant < 0) { err.textContent = 'La existencia inicial no puede ser negativa.'; err.hidden = false; return; }
     btn.disabled = true;
     const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0) };
     let id = p?.id, error;
-    if (nuevo) ({ data: { id } = {}, error } = await sb.from('productos').insert(datos).select('id').single());
+    if (nuevo) { const r = await sb.from('productos').insert(datos).select('id').single(); id = r.data?.id; error = r.error; }
     else ({ error } = await sb.from('productos').update(datos).eq('id', id));
     if (!error && cant) ({ error } = await sb.from('movimientos_inventario').insert({ producto_id: id, tipo: nuevo ? 'entrada' : 'ajuste', cantidad: cant, nota: nuevo ? 'Existencia inicial' : 'Ajuste desde la app' }));
     btn.disabled = false;
@@ -623,5 +655,6 @@ window.addEventListener('online', () => { pintarBandas(); sincronizar(); });
 window.addEventListener('offline', () => pintarBandas());
 setInterval(sincronizar, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
-sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion) setTimeout(arrancar, 0); });
-arrancar().catch((e) => { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); });
+sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion) setTimeout(() => arrancar().catch(mostrarFalla), 0); });
+function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
+arrancar().catch(mostrarFalla);
