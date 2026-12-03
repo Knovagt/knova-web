@@ -248,6 +248,10 @@ async function siguiente() {
   const correo = s.correo.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { error('Revisa tu correo, parece que le falta algo.'); $('correo').focus(); return; }
   const sig = $('siguiente'); sig.disabled = true; sig.textContent = 'Enviando…';
+  // El diseño se guarda también en el servidor: así se crea aunque el enlace se abra en otro navegador o teléfono
+  const borrador = { nombre: s.nombre, rubro: s.rubro, logo: s.logo, sinLogo: s.sinLogo, c: s.c, fondoImg: s.fondoImg, estilo: s.estilo, pos: s.pos,
+    efecto: s.efecto, sonidos: s.sonidos, confeti: s.confeti, plan: s.plan, mods: s.mods, telefono: s.telefono, correo, ref: new URLSearchParams(location.search).get('ref') };
+  await sb.rpc('guardar_borrador', { p_correo: correo, p_borrador: borrador }).then(() => {}, () => {});
   const { error: e } = await sb.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
   sig.disabled = false;
   if (e) { error(/rate|seconds/i.test(e.message) ? 'Espera un minuto antes de pedir otro enlace.' : 'No pudimos mandar el correo. Intenta de nuevo en un momento.'); pintar(); return; }
@@ -256,13 +260,17 @@ async function siguiente() {
 
 let creando = false;
 async function crearSiHaySesion() {
-  if (creando || s.creado || !s.enviado) return;
+  if (creando || s.creado) return;
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return;
-  // Solo crea si esta sesión viene del enlace que pedimos aquí (no de una sesión vieja del mismo navegador)
-  const entro = Date.parse(session.user?.last_sign_in_at || 0);
-  if (!s.enviadoEn || !(entro >= s.enviadoEn - 120000)) return;
   creando = true;
+  // ¿Viene del enlace que pidió en este navegador? (no de una sesión vieja)
+  const entro = Date.parse(session.user?.last_sign_in_at || 0);
+  const local = s.enviado && s.enviadoEn && entro >= s.enviadoEn - 120000;
+  // ¿O armó su app en otro navegador y abrió el enlace aquí? El borrador está en el servidor.
+  const { data: remoto } = await sb.rpc('tomar_borrador');
+  if (!local && !remoto) { creando = false; return; }
+  if (!local) s = { ...s, ...remoto, enviado: true, enviadoEn: Date.now() };
   if (s.paso !== 6) set({ paso: 6 });
   ['resumen', 'correo', 'lista'].forEach((f) => { $('fase-' + f).hidden = true; }); $('fase-creando').hidden = false;
   $('siguiente').disabled = true;
@@ -273,7 +281,7 @@ async function crearSiHaySesion() {
   const { data, error: e } = await sb.rpc('registrar_mi_negocio', {
     p_nombre: s.nombre.trim(), p_plantilla: RUBROS[s.rubro]?.plantilla || 'retail', p_plan: s.plan, p_estilo: s.estilo,
     p_disposicion: disposicion, p_tema: tema, p_ajustes: ajustes, p_modulos: mods,
-    p_telefono: s.telefono.trim() || null, p_codigo_referido: new URLSearchParams(location.search).get('ref')
+    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref')
   });
   creando = false; $('siguiente').disabled = false;
   if (e) { set({ enviado: false }); error(e.message || 'No se pudo crear tu app. Escríbenos y te ayudamos.'); return; }
