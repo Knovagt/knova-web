@@ -207,8 +207,9 @@ async function pantallaEntrar() {
 function pantallaSinNegocio() {
   raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [
     el('h1', { text: 'Todavía no tienes una app' }),
-    el('p', { text: 'Este correo no está ligado a ningún negocio. Arma la tuya en unos minutos.' }),
+    el('p', { text: `Entraste como ${E.sesion?.user?.email || 'este correo'} y no está ligado a ningún negocio. Si tu app es con otro correo, entra con ese. Si no, arma la tuya en unos minutos.` }),
     el('a', { class: 'btn acento ancho', href: 'arma/', text: 'Armar mi app' }),
+    /@knovagt\.com$/i.test(E.sesion?.user?.email || '') ? el('a', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', href: 'central/', text: 'Ir a la Central' }) : null,
     el('button', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', on: salir, text: 'Entrar con otro correo' })
   ])));
 }
