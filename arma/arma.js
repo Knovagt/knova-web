@@ -289,7 +289,8 @@ function confeti() {
     caja.append(p); setTimeout(() => p.remove(), 1800);
   }
   if (s.sonidos) try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ac = (window.__knovaAudio ||= new (window.AudioContext || window.webkitAudioContext)());
+    if (ac.state === 'suspended') ac.resume();
     [[1318.5, 0], [1760, 0.09]].forEach(([f, t]) => {
       const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + t + 0.01);
