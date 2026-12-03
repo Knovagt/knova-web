@@ -48,6 +48,39 @@ let avisoT;
 function aviso(texto) { const a = document.getElementById('aviso'); a.textContent = texto; a.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => { a.hidden = true; }, 2800); }
 const mensajeError = (e) => (e && e.message) ? e.message.replace(/^.*?:\s(?=[A-ZÁÉÍÓÚ¿])/, '') : 'Algo salió mal. Intenta de nuevo.';
 
+// ---------- Sin internet: caché local y cola de ventas ----------
+// Si no hay señal, la app abre con lo último que vio y guarda las ventas en una cola.
+// Al volver el internet las sube con su mismo id (registrar_venta no las duplica).
+const esRed = (e) => !navigator.onLine || /fetch|network|load failed|timeout|abort/i.test(String(e?.message || e || ''));
+const guardarLocal = (k, v) => { try { localStorage.setItem('knova:' + k, JSON.stringify(v)); } catch { /* sin espacio */ } };
+const leerLocal = (k, def = null) => { try { const v = localStorage.getItem('knova:' + k); return v == null ? def : JSON.parse(v); } catch { return def; } };
+const claveNeg = (k) => `${E.negocio?.id || 'x'}:${k}`;
+const cola = () => leerLocal(claveNeg('cola'), []);
+const guardarCola = (c) => guardarLocal(claveNeg('cola'), c);
+function pendientesPorProducto() {
+  const m = {};
+  cola().filter((v) => !v.error).forEach((v) => v.items.forEach((i) => { m[i.producto_id] = (m[i.producto_id] || 0) + i.cantidad; }));
+  return m;
+}
+let sincronizando = false;
+async function sincronizar() {
+  if (sincronizando || !navigator.onLine || !E.negocio) return;
+  const pendientes = cola().filter((v) => !v.error);
+  if (!pendientes.length) return;
+  sincronizando = true; pintarBandas();
+  let subidas = 0;
+  for (const v of pendientes) {
+    const { error } = await sb.rpc('registrar_venta', { p_items: v.items.map(({ nombre, ...i }) => i), p_pagos: v.pagos, p_id: v.id, p_nit: v.nit, p_offline: true, p_creado_en: v.creado_en });
+    if (error && esRed(error)) break;
+    const resto = cola().map((x) => x.id === v.id ? (error ? { ...x, error: mensajeError(error) } : null) : x).filter(Boolean);
+    guardarCola(resto);
+    if (!error) subidas++;
+  }
+  sincronizando = false;
+  if (subidas) { E.cargado.productos = false; aviso(subidas === 1 ? 'Se subió 1 venta hecha sin internet' : `Se subieron ${subidas} ventas hechas sin internet`); if (raiz.querySelector('.app')) pintarApp(); }
+  else pintarBandas();
+}
+
 // ---------- Estado ----------
 const E = {
   sesion: null, negocio: null, modulos: [], rol: null,
@@ -95,23 +128,38 @@ function efectoVenta() {
 async function arrancar() {
   const { data: { session } } = await sb.auth.getSession();
   E.sesion = session;
-  if (!session) return pantallaEntrar();
-  const uid = session.user.id;
-  const { data: perfil } = await sb.from('perfiles').select('negocio_activo').eq('id', uid).maybeSingle();
-  if (!perfil?.negocio_activo) return pantallaSinNegocio();
-  const [{ data: neg, error }, { data: mods }, { data: mem }] = await Promise.all([
-    sb.from('negocios').select('id,slug,nombre,estado,estilo,disposicion,tema,textos,ajustes,plan_id,correo_dueno').eq('id', perfil.negocio_activo).maybeSingle(),
-    sb.from('negocio_modulos').select('modulo_id'),
-    sb.from('miembros').select('rol').eq('usuario_id', uid).eq('negocio_id', perfil.negocio_activo).maybeSingle()
-  ]);
-  if (error || !neg) return pantallaSinNegocio();
-  E.negocio = neg; E.modulos = (mods || []).map((m) => m.modulo_id); E.rol = mem?.rol || 'empleado';
+  if (!session) {
+    const guardada = leerLocal('sesion-usuario');
+    if (!navigator.onLine && guardada) E.sesion = { user: guardada };   // sin internet: la última cuenta que entró
+    else return pantallaEntrar();
+  } else guardarLocal('sesion-usuario', { id: session.user.id, email: session.user.email });
+  const uid = E.sesion.user.id;
+  const ultimo = leerLocal('ultimo:' + uid);
+  try {
+    const { data: perfil, error: pe } = await sb.from('perfiles').select('negocio_activo').eq('id', uid).maybeSingle();
+    if (pe) throw pe;
+    if (!perfil?.negocio_activo) return pantallaSinNegocio();
+    const [{ data: neg, error }, { data: mods }, { data: mem }] = await Promise.all([
+      sb.from('negocios').select('id,slug,nombre,estado,estilo,disposicion,tema,textos,ajustes,plan_id,correo_dueno').eq('id', perfil.negocio_activo).maybeSingle(),
+      sb.from('negocio_modulos').select('modulo_id'),
+      sb.from('miembros').select('rol').eq('usuario_id', uid).eq('negocio_id', perfil.negocio_activo).maybeSingle()
+    ]);
+    if (error) throw error;
+    if (!neg) return pantallaSinNegocio();
+    E.negocio = neg; E.modulos = (mods || []).map((m) => m.modulo_id); E.rol = mem?.rol || 'empleado';
+    guardarLocal('ultimo:' + uid, { negocio: neg, modulos: E.modulos, rol: E.rol });
+  } catch (e) {
+    if (!esRed(e) || !ultimo) throw e;
+    E.negocio = ultimo.negocio; E.modulos = ultimo.modulos; E.rol = ultimo.rol;   // sin internet: lo último que vimos
+  }
+  const neg = E.negocio;
   aplicarTema(neg);
   if (neg.estado === 'pendiente_pago') return pantallaPago();
   if (neg.estado === 'bloqueado' || neg.estado === 'cancelado') return pantallaBloqueado();
   const inicio = new URLSearchParams(location.hash.slice(1)).get('p');
   E.pantalla = PANTALLAS[inicio] ? inicio : 'inicio';
   pintarApp();
+  sincronizar();
 }
 
 // ---------- Pantallas sueltas ----------
@@ -198,10 +246,7 @@ function pintarApp() {
     el('div', { class: 'titulo' }, [el('strong', { text: E.pantalla === 'inicio' ? n.nombre : texto(E.pantalla) }), el('small', { text: E.pantalla === 'inicio' ? new Date().toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' }) : n.nombre })]),
     estilo === 'buscador' ? el('canvas', { 'data-orbe': E.trabajando ? 'working' : 'breathing', 'data-tinta': n.tema?.acento || '#C9A227', 'data-fondo': n.tema?.menu || n.tema?.boton || '#0B1F3A', style: 'width:36px;height:36px', 'aria-hidden': 'true' }) : null
   ]);
-  const bandas = [];
-  if (n.estado === 'en_gracia') bandas.push(el('div', { class: 'banda gracia', text: 'Tu pago está pendiente. Tienes unos días de gracia antes de que la app pase a solo lectura.' }));
-  if (n.estado === 'suspendido') bandas.push(el('div', { class: 'banda solo-lectura', text: 'App en solo lectura por falta de pago. Puedes ver tus datos, pero no registrar cambios.' }));
-  if (!navigator.onLine) bandas.push(el('div', { class: 'banda offline', text: 'Sin internet. Revisa tu conexión para seguir vendiendo.' }));
+  const bandas = [el('div', { id: 'bandas' })];
 
   const contenido = el('main', { class: 'contenido', id: 'contenido' });
   const menu = conMenu && (estilo === 'clasico' || E.pantalla !== 'inicio') ? el('nav', { class: 'menu ' + posMenu, 'aria-label': 'Menú' },
@@ -213,8 +258,31 @@ function pintarApp() {
   partes.push(cuerpo);
   if (menu && posMenu === 'abajo') partes.push(menu);
   raiz.replaceChildren(el('div', { class: 'app' + (menu && posMenu === 'abajo' ? ' con-menu-abajo' : '') }, partes));
+  pintarBandas();
   PANTALLAS[E.pantalla].pintar(contenido);
   window.KnovaOrbe?.montarTodos(document);
+}
+function pintarBandas() {
+  const caja = document.getElementById('bandas'), n = E.negocio;
+  if (!caja || !n) return;
+  const b = [];
+  if (n.estado === 'en_gracia') b.push(el('div', { class: 'banda gracia', text: 'Tu pago está pendiente. Tienes unos días de gracia antes de que la app pase a solo lectura.' }));
+  if (n.estado === 'suspendido') b.push(el('div', { class: 'banda solo-lectura', text: 'App en solo lectura por falta de pago. Puedes ver tus datos, pero no registrar cambios.' }));
+  const pend = cola(), ok = pend.filter((v) => !v.error).length, mal = pend.filter((v) => v.error).length;
+  const orbe = (estado) => el('canvas', { 'data-orbe': estado, 'data-tinta': '#FFFFFF', 'data-fondo': '#15171C', style: 'width:20px;height:20px;flex:0 0 auto', 'aria-hidden': 'true' });
+  if (!navigator.onLine) b.push(el('div', { class: 'banda offline' }, [orbe('connecting'), `Sin internet: puedes seguir vendiendo.${ok ? ` ${ok} ${ok === 1 ? 'venta se subirá sola' : 'ventas se subirán solas'} al volver la señal.` : ''}`]));
+  else if (ok) b.push(el('div', { class: 'banda offline' }, [orbe('connecting'), sincronizando ? `Subiendo ${ok} ${ok === 1 ? 'venta hecha' : 'ventas hechas'} sin internet…` : `${ok} ${ok === 1 ? 'venta' : 'ventas'} por subir.`]));
+  if (mal) b.push(el('button', { class: 'banda solo-lectura', style: 'border:0;width:100%;text-align:left;cursor:pointer', on: () => hojaRechazadas() }, `${mal} ${mal === 1 ? 'venta hecha sin internet no se pudo guardar' : 'ventas hechas sin internet no se pudieron guardar'}. Toca para revisar.`));
+  caja.replaceChildren(...b);
+  window.KnovaOrbe?.montarTodos(caja);
+}
+function hojaRechazadas() {
+  const malas = cola().filter((v) => v.error);
+  const cerrar = hoja('Ventas sin subir', [
+    el('p', { class: 'ayuda', text: 'Estas ventas se hicieron sin internet y el sistema no las aceptó (por ejemplo, un producto que se borró). Revísalas y vuelve a registrarlas si hace falta.' }),
+    el('div', { class: 'lista' }, malas.map((v) => el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: `${q(v.total)} · ${new Date(v.creado_en).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` }), el('span', { text: `${v.items.map((i) => `${fmtCant(i.cantidad)} ${i.nombre}`).join(', ')} · ${v.error}` })])]))),
+    el('button', { class: 'btn sec ancho', on: () => { guardarCola(cola().filter((v) => !v.error)); cerrar(); pintarBandas(); aviso('Listo, se quitaron de la lista'); }, text: 'Ya las revisé: quitarlas de la lista' })
+  ]);
 }
 
 // ---------- Datos ----------
@@ -224,16 +292,28 @@ async function cargarProductos(forzar) {
     sb.from('productos').select('id,nombre,precio,costo,stock_minimo,sku,codigo_barras,unidad,categoria_id').is('borrado_en', null).eq('activo', true).order('nombre').limit(1000),
     sb.from('v_stock').select('producto_id,cantidad').limit(5000)
   ]);
-  if (error) throw error;
-  E.productos = ps || []; E.stock = {};
-  (st || []).forEach((r) => { E.stock[r.producto_id] = (E.stock[r.producto_id] || 0) + Number(r.cantidad || 0); });
+  if (error) {
+    const c = leerLocal(claveNeg('productos'));
+    if (!esRed(error) || !c) throw error;
+    E.productos = c.productos; E.stock = c.stock;
+  } else {
+    E.productos = ps || []; E.stock = {};
+    (st || []).forEach((r) => { E.stock[r.producto_id] = (E.stock[r.producto_id] || 0) + Number(r.cantidad || 0); });
+    guardarLocal(claveNeg('productos'), { productos: E.productos, stock: E.stock });
+  }
+  const pend = pendientesPorProducto();   // lo vendido sin internet todavía no está en la base
+  for (const [id, cant] of Object.entries(pend)) E.stock[id] = (E.stock[id] || 0) - cant;
   E.cargado.productos = true;
 }
 async function cargarClientes(forzar) {
   if (E.cargado.clientes && !forzar) return;
   const { data, error } = await sb.from('clientes').select('id,nombre,telefono,nit,correo').is('borrado_en', null).order('nombre').limit(1000);
-  if (error) throw error;
-  E.clientes = data || []; E.cargado.clientes = true;
+  if (error) {
+    const c = leerLocal(claveNeg('clientes'));
+    if (!esRed(error) || !c) throw error;
+    E.clientes = c;
+  } else { E.clientes = data || []; guardarLocal(claveNeg('clientes'), E.clientes); }
+  E.cargado.clientes = true;
 }
 const filtrar = (lista, texto, campos) => { const t = texto.trim().toLowerCase(); return t ? lista.filter((x) => campos.some((c) => String(x[c] || '').toLowerCase().includes(t))) : lista; };
 function cajaBusca(placeholder, alEscribir) {
@@ -271,11 +351,12 @@ async function pInicio(c) {
       sb.from('ventas').select('id,folio,total,creado_en,estado,cliente_id').neq('estado', 'anulado').gte('creado_en', hoyISO()).order('creado_en', { ascending: false }).limit(200),
       E.modulos.includes('inventario') ? cargarProductos() : Promise.resolve()
     ]);
-    const total = (vs || []).reduce((t, v) => t + Number(v.total), 0);
+    const pendHoy = cola().filter((v) => !v.error && v.creado_en >= hoyISO());
+    const total = (vs || []).reduce((t, v) => t + Number(v.total), 0) + pendHoy.reduce((t, v) => t + v.total, 0);
     const bajos = E.productos.filter((p) => (E.stock[p.id] || 0) <= Number(p.stock_minimo || 0)).length;
-    resumen.replaceChildren(cifra('Vendido hoy', q(total)), cifra('Ventas hoy', String((vs || []).length)), cifra('Productos', String(E.productos.length)), cifra('Por acabarse', String(bajos)));
-    ult.replaceChildren(...((vs || []).slice(0, 5).map(renglonVenta)));
-    if (!vs?.length) ult.append(el('div', { class: 'vacio', text: 'Todavía no hay ventas hoy.' }));
+    resumen.replaceChildren(cifra('Vendido hoy', q(total)), cifra('Ventas hoy', String((vs || []).length + pendHoy.length)), cifra('Productos', String(E.productos.length)), cifra('Por acabarse', String(bajos)));
+    ult.replaceChildren(...pendHoy.slice().reverse().map(renglonPendiente), ...((vs || []).slice(0, 5).map(renglonVenta)));
+    if (!vs?.length && !pendHoy.length) ult.append(el('div', { class: 'vacio', text: 'Todavía no hay ventas hoy.' }));
   } catch (e) { ult.replaceChildren(el('p', { class: 'error', text: mensajeError(e) })); }
 }
 const cifra = (k, v) => el('div', { class: 'cifra' }, [el('span', { text: k }), el('strong', { text: v })]);
@@ -362,17 +443,25 @@ function hojaCobrar(total, alTerminar) {
   const btn = el('button', { class: 'btn acento ancho', text: 'Confirmar cobro' });
   btn.addEventListener('click', async () => {
     err.hidden = true; btn.disabled = true; btn.textContent = 'Guardando…';
-    const id = crypto.randomUUID();
-    const { error } = await sb.rpc('registrar_venta', {
-      p_items: E.carrito.map((i) => ({ producto_id: i.id, cantidad: i.cantidad, precio: i.precio })),
-      p_pagos: metodo === 'credito' ? [] : [{ monto: Number(total.toFixed(2)), metodo }],
-      p_id: id, p_nit: nit.value.trim() || 'CF'
-    });
+    const venta = {
+      id: crypto.randomUUID(), creado_en: new Date().toISOString(), total: Number(total.toFixed(2)), nit: nit.value.trim() || 'CF',
+      items: E.carrito.map((i) => ({ producto_id: i.id, cantidad: i.cantidad, precio: i.precio, nombre: i.nombre })),
+      pagos: metodo === 'credito' ? [] : [{ monto: Number(total.toFixed(2)), metodo }]
+    };
+    let sinRed = !navigator.onLine, error = null;
+    if (!sinRed) {
+      ({ error } = await sb.rpc('registrar_venta', { p_items: venta.items.map(({ nombre, ...i }) => i), p_pagos: venta.pagos, p_id: venta.id, p_nit: venta.nit }));
+      if (error && esRed(error)) { sinRed = true; error = null; }
+    }
     btn.disabled = false; btn.textContent = 'Confirmar cobro';
     if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
-    E.carrito = []; E.cargado.productos = false;
-    try { await cargarProductos(true); } catch { /* se recarga después */ }
-    cerrar(); efectoVenta(); aviso('Venta guardada'); alTerminar();
+    if (sinRed) {
+      guardarCola([...cola(), venta]);
+      venta.items.forEach((i) => { E.stock[i.producto_id] = (E.stock[i.producto_id] || 0) - i.cantidad; });
+    }
+    E.carrito = [];
+    if (!sinRed) { E.cargado.productos = false; try { await cargarProductos(true); } catch { /* se recarga después */ } }
+    cerrar(); efectoVenta(); aviso(sinRed ? 'Venta guardada sin internet: se subirá sola' : 'Venta guardada'); pintarBandas(); alTerminar();
   });
   const cerrar = hoja('Cobrar', [el('p', { class: 'total-grande', text: q(total) }), metodos, campoRec, vuelto, el('label', { class: 'campo' }, ['NIT del cliente', nit]), err, btn]);
 }
@@ -414,6 +503,7 @@ function hojaProducto(p, alGuardar) {
     err.hidden = true;
     const nombre = f.nombre.value.trim(), precio = Number(f.precio.value || 0), costo = Number(f.costo.value || 0), cant = Number(f.cantidad.value || 0);
     if (nombre.length < 2) { err.textContent = 'Escribe el nombre del producto.'; err.hidden = false; return; }
+    if (!navigator.onLine) { err.textContent = 'Necesitas internet para guardar productos. Puedes seguir vendiendo mientras tanto.'; err.hidden = false; return; }
     btn.disabled = true;
     const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0) };
     let id = p?.id, error;
@@ -446,19 +536,29 @@ function renglonVenta(v) {
     el('div', { class: 'info' }, [el('strong', { text: `Venta #${v.folio}` }), el('span', { text: hora + (v.estado === 'anulado' ? ' · anulada' : '') })]),
     el('span', { class: 'num', style: v.estado === 'anulado' ? 'text-decoration:line-through;opacity:.6' : null, text: q(v.total) })]);
 }
+function renglonPendiente(v) {
+  const hora = new Date(v.creado_en).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return el('div', { class: 'renglon' }, [
+    el('div', { class: 'info' }, [el('strong', { text: v.error ? 'No se pudo subir' : 'Sin subir todavía' }), el('span', { text: `${hora} · ${v.items.map((i) => `${fmtCant(i.cantidad)} ${i.nombre}`).join(', ')}` })]),
+    el('span', { class: 'chip ' + (v.error ? 'mal' : 'alerta'), text: q(v.total) })]);
+}
 async function pVentas(c) {
   enCarga(c);
-  const { data, error } = await sb.from('ventas').select('id,folio,total,creado_en,estado,nit').order('creado_en', { ascending: false }).limit(100);
-  if (error) return falla(c, error);
-  c.replaceChildren(el('div', { class: 'lista' }, data.length ? data.map(renglonVenta) : el('div', { class: 'vacio', text: 'Todavía no hay ventas.' })));
+  let { data, error } = await sb.from('ventas').select('id,folio,total,creado_en,estado,nit').order('creado_en', { ascending: false }).limit(100);
+  if (error) { if (!esRed(error)) return falla(c, error); data = leerLocal(claveNeg('ventas'), []); }
+  else guardarLocal(claveNeg('ventas'), data);
+  const pend = cola().slice().reverse();
+  const lista = el('div', { class: 'lista' }, [...pend.map(renglonPendiente), ...data.map(renglonVenta)]);
+  if (!pend.length && !data.length) lista.append(el('div', { class: 'vacio', text: 'Todavía no hay ventas.' }));
+  c.replaceChildren(lista);
 }
 async function hojaVenta(v) {
   const lista = el('div', { class: 'lista' }, el('div', { class: 'vacio', text: 'Cargando…' }));
   const cerrar = hoja(`Venta #${v.folio}`, [el('p', { class: 'total-grande', text: q(v.total) }), lista]);
   const { data, error } = await sb.from('venta_items').select('descripcion,cantidad,precio_unitario,total').eq('venta_id', v.id);
-  if (error) { lista.replaceChildren(el('p', { class: 'error', text: mensajeError(error) })); return; }
+  if (error) { lista.replaceChildren(el('p', { class: 'error', text: esRed(error) ? 'Sin internet: el detalle se verá cuando vuelva la señal.' : mensajeError(error) })); return; }
   lista.replaceChildren(...data.map((i) => el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: i.descripcion }), el('span', { text: `${fmtCant(i.cantidad)} × ${q(i.precio_unitario)}` })]), el('span', { class: 'num', text: q(i.total) })])));
-  if (v.estado !== 'anulado' && E.rol !== 'empleado' && puedeEscribir()) {
+  if (v.estado !== 'anulado' && E.rol !== 'empleado' && puedeEscribir() && navigator.onLine) {
     const b = el('button', { class: 'btn peligro ancho', text: 'Anular venta (regresa el inventario)' });
     b.addEventListener('click', async () => {
       if (b.dataset.seguro !== '1') { b.dataset.seguro = '1'; b.textContent = 'Toca otra vez para confirmar'; return; }
@@ -493,6 +593,7 @@ function hojaCliente(x, alGuardar) {
   btn.addEventListener('click', async () => {
     const datos = { nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim() || null, nit: f.nit.value.trim() || null, correo: f.correo.value.trim() || null };
     if (datos.nombre.length < 2) { err.textContent = 'Escribe el nombre.'; err.hidden = false; return; }
+    if (!navigator.onLine) { err.textContent = 'Necesitas internet para guardar clientes.'; err.hidden = false; return; }
     btn.disabled = true;
     const { error } = x ? await sb.from('clientes').update(datos).eq('id', x.id) : await sb.from('clientes').insert(datos);
     btn.disabled = false;
@@ -518,7 +619,9 @@ function pAjustes(c) {
 }
 
 // ---------- Eventos globales ----------
-window.addEventListener('online', () => { if (E.negocio && raiz.querySelector('.app')) pintarApp(); });
-window.addEventListener('offline', () => { if (E.negocio && raiz.querySelector('.app')) pintarApp(); });
+window.addEventListener('online', () => { pintarBandas(); sincronizar(); });
+window.addEventListener('offline', () => pintarBandas());
+setInterval(sincronizar, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
 sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion) setTimeout(arrancar, 0); });
 arrancar().catch((e) => { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); });
