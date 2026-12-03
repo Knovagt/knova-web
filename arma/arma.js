@@ -198,6 +198,9 @@ function pintarPaso6() {
   if (s.creado) {
     $('lista-titulo').textContent = `¡${s.creado.nombre} ya tiene su app!`;
     $('lista-direccion').textContent = `${APP_URL.replace('https://', '')}/?n=${s.creado.slug}`;
+    const tel = String(s.telefono || '').replace(/\D/g, ''), wa = $('lista-wa');
+    wa.hidden = !tel;
+    if (tel) wa.href = `https://wa.me/${tel.length === 8 ? '502' + tel : tel}?text=${encodeURIComponent(`Mi app ${s.creado.nombre}: ${APP_URL}/?n=${s.creado.slug}\n(Se activa en cuanto KNOVA confirme el pago.)`)}`;
     filas($('lista-totales'), [['Para activarla pagas', q(s.creado.hoy), 'hoy'], ['Luego', q(s.creado.mensual) + ' al mes']]);
     $('lista-pago').textContent = 'Tu app queda guardada. En cuanto confirmemos tu pago se activa y te avisamos por correo' + (s.telefono ? ' y WhatsApp.' : '.');
     pintarPago();
