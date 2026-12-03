@@ -57,7 +57,7 @@ async function arrancarYa() {
 }
 async function cargar() {
   const [neg, vista, pl, mods, sol] = await Promise.all([
-    sb.from('negocios').select('id,slug,nombre,estado,plan_id,plantilla_id,estilo,correo_dueno,telefono,proximo_cobro,gracia_hasta,bloqueo_motivo,es_demo,creado_en').order('creado_en', { ascending: false }).limit(1000),
+    sb.from('negocios').select('id,slug,nombre,estado,plan_id,plantilla_id,estilo,correo_dueno,telefono,proximo_cobro,gracia_hasta,bloqueo_motivo,es_demo,creado_en,cancelado_en').order('creado_en', { ascending: false }).limit(1000),
     sb.from('v_central_clientes').select('id,mensualidad,solicitudes_nuevas').limit(1000),
     sb.from('planes').select('id,nombre,precio_creacion,precio_mensual'),
     sb.from('modulos').select('id,nombre,cobro,precio').order('nombre'),
@@ -184,6 +184,7 @@ async function hojaNegocio(n) {
     else acciones.append(el('button', { class: 'btn peligro', on: () => hojaBloquear(n, recargar), text: 'Bloquear' }));
     acciones.append(el('button', { class: 'btn sec', on: () => hojaModulo(n, recargar), text: 'Activar módulo' }));
   }
+  if (esSuper()) acciones.append(el('button', { class: 'btn peligro', on: () => hojaEliminar(n, recargar), text: n.estado === 'cancelado' ? 'Recuperar o borrar' : 'Eliminar app' }));
   if (wa) acciones.append(el('a', { class: 'btn sec', href: wa, target: '_blank', rel: 'noopener', text: 'WhatsApp' }));
   acciones.append(el('a', { class: 'btn sec', href: `mailto:${n.correo_dueno}`, text: 'Correo' }));
 
@@ -229,6 +230,36 @@ function hojaBloquear(n, alTerminar) {
     cerrar(); alTerminar('App bloqueada');
   });
   const cerrar = hoja(`Bloquear ${n.nombre}`, [el('p', { class: 'ayuda', text: 'El cliente no podrá entrar hasta que la desbloquees. Un pago no la desbloquea sola.' }), el('label', { class: 'campo' }, ['Motivo', motivo]), err, btn]);
+}
+function hojaEliminar(n, alTerminar) {
+  const err = el('p', { class: 'error', hidden: true });
+  const confirma = el('input', { placeholder: n.slug, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const borrar = el('button', { class: 'btn peligro ancho', text: 'Borrar para siempre' });
+  borrar.addEventListener('click', async () => {
+    if (confirma.value.trim().toLowerCase() !== n.slug) { err.textContent = `Escribe exactamente: ${n.slug}`; err.hidden = false; return; }
+    borrar.disabled = true;
+    const { error } = await sb.rpc('central_borrar', { p_negocio: n.id, p_slug: confirma.value });
+    borrar.disabled = false;
+    if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
+    cerrar(); alTerminar(`${n.nombre} (${n.slug}) se borró`);
+  });
+  const cancelada = n.estado === 'cancelado';
+  const otra = el('button', { class: 'btn sec ancho', text: cancelada ? 'Recuperar la app' : 'Cancelar (se borra sola en 60 días)' });
+  otra.addEventListener('click', async () => {
+    otra.disabled = true;
+    const { error } = await sb.rpc(cancelada ? 'central_recuperar' : 'central_cancelar', { p_negocio: n.id });
+    otra.disabled = false;
+    if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
+    cerrar(); alTerminar(cancelada ? `${n.nombre} recuperada: queda bloqueada para que la revises` : `${n.nombre} cancelada`);
+  });
+  const cerrar = hoja(`Eliminar ${n.nombre}`, [
+    el('p', { class: 'ayuda', text: cancelada
+      ? `Está cancelada desde ${fecha(n.cancelado_en)} y se borra sola a los 60 días. Puedes recuperarla o borrarla ya.`
+      : 'Cancelar: deja de abrir y se borra sola en 60 días; la puedes recuperar antes. Úsalo cuando dejan de pagar o se dan de baja.' }),
+    otra,
+    el('h3', { style: 'margin:8px 0 0', text: 'Borrar ahora' }),
+    el('p', { class: 'ayuda', text: 'Se borra todo: inventario, ventas, clientes y pagos. No se puede deshacer. Escribe el nombre corto de la app para confirmar.' }),
+    el('label', { class: 'campo' }, [`Escribe ${n.slug}`, confirma]), err, borrar]);
 }
 async function hojaModulo(n, alTerminar) {
   const { data } = await sb.from('negocio_modulos').select('modulo_id').eq('negocio_id', n.id);
