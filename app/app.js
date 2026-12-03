@@ -1,5 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, PAGO } from '../js/config.js';
+import { modulosBase, escanear } from './modulos1.js';
+import { modulosExtra } from './modulos2.js';
 
 // KNOVA · app de los clientes (v1)
 // Entrar con correo · estados de pago · 3 estilos · Inicio, Vender, Productos, Ventas, Clientes, Ajustes
@@ -34,7 +36,9 @@ const ICONOS = {
   buscar: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-3.5-3.5',
   cerrar: 'M6 6l12 12M18 6L6 18',
   atras: 'M15 18l-6-6 6-6',
-  mas: 'M12 5v14M5 12h14'
+  mas: 'M12 5v14M5 12h14',
+  cuadricula: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  codigo: 'M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12'
 };
 function icono(nombre, tam = 22) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -75,7 +79,7 @@ async function sincronizar() {
   sincronizando = true; pintarBandas();
   let subidas = 0;
   try { for (const v of pendientes) {
-    const { error } = await sb.rpc('registrar_venta', { p_items: v.items.map(({ nombre, ...i }) => i), p_pagos: v.pagos, p_id: v.id, p_nit: v.nit, p_offline: true, p_creado_en: v.creado_en });
+    const { error } = await sb.rpc('registrar_venta', { p_items: v.items.map(({ nombre, ...i }) => i), p_pagos: v.pagos, p_id: v.id, p_nit: v.nit, p_offline: true, p_creado_en: v.creado_en, p_cliente_id: v.cliente_id || null });
     if (error && esRed(error)) break;
     const resto = cola().map((x) => x.id === v.id ? (error ? { ...x, error: mensajeError(error) } : null) : x).filter(Boolean);
     guardarCola(resto);
@@ -145,11 +149,12 @@ async function arrancarYa() {
   const uid = E.sesion.user.id;
   const ultimo = leerLocal('ultimo:' + uid);
   try {
+    if (navigator.onLine) await sb.rpc('aceptar_invitaciones');   // si alguien lo invitó a su negocio
     const { data: perfil, error: pe } = await sb.from('perfiles').select('negocio_activo').eq('id', uid).maybeSingle();
     if (pe) throw pe;
     if (!perfil?.negocio_activo) return pantallaSinNegocio();
     const [{ data: neg, error }, { data: mods }, { data: mem }] = await Promise.all([
-      sb.from('negocios').select('id,slug,nombre,estado,estilo,disposicion,tema,textos,ajustes,plan_id,correo_dueno').eq('id', perfil.negocio_activo).maybeSingle(),
+      sb.from('negocios').select('id,slug,nombre,estado,estilo,disposicion,tema,textos,ajustes,plan_id,correo_dueno,telefono').eq('id', perfil.negocio_activo).maybeSingle(),
       sb.from('negocio_modulos').select('modulo_id'),
       sb.from('miembros').select('rol').eq('usuario_id', uid).eq('negocio_id', perfil.negocio_activo).maybeSingle()
     ]);
@@ -166,7 +171,7 @@ async function arrancarYa() {
   if (neg.estado === 'pendiente_pago') return pantallaPago();
   if (neg.estado === 'bloqueado' || neg.estado === 'cancelado') return pantallaBloqueado();
   const inicio = new URLSearchParams(location.hash.slice(1)).get('p');
-  E.pantalla = visibles().includes(inicio) ? inicio : 'inicio';
+  E.pantalla = (visibles().includes(inicio) || inicio === 'mas') ? inicio : 'inicio';
   pintarApp();
   sincronizar();
 }
@@ -183,7 +188,8 @@ async function pantallaEntrar() {
   const btn = el('button', { class: 'btn acento ancho', type: 'submit', text: 'Mandarme el enlace' });
   const form = el('form', { class: 'sola-caja', onsubmit: async (ev) => {
     ev.preventDefault(); err.hidden = true; btn.disabled = true; btn.textContent = 'Enviando…';
-    const { error } = await sb.auth.signInWithOtp({ email: correo.value.trim(), options: { emailRedirectTo: location.origin + location.pathname + location.search, shouldCreateUser: false } });
+    const { data: invitado } = await sb.rpc('hay_invitacion', { p_correo: correo.value.trim() });
+    const { error } = await sb.auth.signInWithOtp({ email: correo.value.trim(), options: { emailRedirectTo: location.origin + location.pathname + location.search, shouldCreateUser: invitado === true } });
     btn.disabled = false; btn.textContent = 'Mandarme el enlace';
     if (error) { err.textContent = /signups|not found|not allowed/i.test(error.message) ? 'Ese correo no tiene una app todavía. Revisa que esté bien escrito.' : /rate|seconds/i.test(error.message) ? 'Espera un minuto antes de pedir otro enlace.' : 'No pudimos mandar el correo. Intenta de nuevo.'; err.hidden = false; return; }
     form.querySelector('.campo').hidden = true; btn.hidden = true; listo.hidden = false;
@@ -244,9 +250,21 @@ const PANTALLAS = {
   productos: { nombre: 'Productos', icono: 'productos', desc: 'Inventario y precios', modulo: 'inventario', pintar: pProductos },
   ventas:    { nombre: 'Ventas',    icono: 'ventas',    desc: 'Lo que has vendido', modulo: 'ventas', pintar: pVentas },
   clientes:  { nombre: 'Clientes',  icono: 'clientes',  desc: 'Tu cartera', modulo: 'clientes', pintar: pClientes },
-  ajustes:   { nombre: 'Ajustes',   icono: 'ajustes',   desc: 'Tu negocio y tu cuenta', pintar: pAjustes }
+  ajustes:   { nombre: 'Ajustes',   icono: 'ajustes',   desc: 'Tu negocio y tu cuenta', pintar: pAjustes },
+  mas:       { nombre: 'Más',       icono: 'cuadricula',       desc: 'Todas tus herramientas', pintar: pMas }
 };
-const visibles = () => Object.keys(PANTALLAS).filter((k) => !PANTALLAS[k].modulo || E.modulos.includes(PANTALLAS[k].modulo));
+const visibles = () => Object.keys(PANTALLAS).filter((k) => k !== 'mas' && (!PANTALLAS[k].modulo || E.modulos.includes(PANTALLAS[k].modulo)));
+const extras = () => visibles().filter((k) => PANTALLAS[k].extra);
+// Menú: lo de todos los días; el resto vive en "Más"
+const enMenu = () => { const base = visibles().filter((k) => !PANTALLAS[k].extra); return extras().length ? [...base.filter((k) => k !== 'ajustes'), 'mas'] : base; };
+function pMas(c) {
+  const grupos = {};
+  for (const k of [...extras(), 'ajustes']) (grupos[PANTALLAS[k].grupo || 'Tu cuenta'] ||= []).push(k);
+  for (const [g, ks] of Object.entries(grupos)) {
+    c.append(el('h2', { text: g }), el('div', { class: 'tarjetas' }, ks.map((k) =>
+      el('button', { class: 'tarjeta-modulo', on: () => ir(k) }, [icono(PANTALLAS[k].icono, 28), el('div', {}, [el('strong', { text: texto(k) }), el('br'), el('span', { text: PANTALLAS[k].desc })])]))));
+  }
+}
 const texto = (k) => E.negocio?.textos?.[k] || PANTALLAS[k].nombre;
 const puedeEscribir = () => ['activo', 'en_gracia'].includes(E.negocio.estado);
 function ir(p) { E.pantalla = p; E.busca = ''; history.replaceState(null, '', '#p=' + p); pintarApp(); window.scrollTo(0, 0); }
@@ -264,7 +282,7 @@ function pintarApp() {
 
   const contenido = el('main', { class: 'contenido', id: 'contenido' });
   const menu = conMenu && (estilo === 'clasico' || E.pantalla !== 'inicio') ? el('nav', { class: 'menu ' + posMenu, 'aria-label': 'Menú' },
-    visibles().map((k) => el('button', { 'aria-current': E.pantalla === k ? 'page' : null, on: () => ir(k) }, [icono(PANTALLAS[k].icono), texto(k)]))) : null;
+    enMenu().map((k) => el('button', { 'aria-current': (E.pantalla === k || (k === 'mas' && PANTALLAS[E.pantalla]?.extra)) ? 'page' : null, on: () => ir(k) }, [icono(PANTALLAS[k].icono), texto(k)]))) : null;
 
   const cuerpo = el('div', { class: 'cuerpo' }, posMenu === 'lado' && menu ? [menu, contenido] : [contenido]);
   const partes = [cab, ...bandas];
@@ -342,7 +360,7 @@ function falla(c, e) { c.replaceChildren(el('p', { class: 'error', text: mensaje
 // ---------- Inicio ----------
 async function pInicio(c) {
   const n = E.negocio, estilo = n.estilo || 'tarjetas';
-  const opciones = visibles().filter((k) => k !== 'inicio');
+  const opciones = enMenu().filter((k) => k !== 'inicio');
   if (estilo === 'tarjetas') {
     const orden = n.disposicion?.orden || opciones;
     const tamanos = n.disposicion?.tamanos || { vender: 'grande', productos: 'media' };
@@ -419,8 +437,13 @@ async function pVender(c) {
     }));
     if (!lista.length) rejilla.append(el('div', { class: 'vacio', style: 'grid-column:1/-1', text: E.productos.length ? 'Ningún producto coincide.' : 'Aún no tienes productos. Agrégalos en Productos.' }));
   };
-  const { caja } = cajaBusca('Buscar producto o código', pintarRejilla);
-  c.append(el('div', { class: 'barra-acciones' }, [caja]), rejilla);
+  const { caja, inp } = cajaBusca('Buscar producto o código', pintarRejilla);
+  const escaner = E.modulos.includes('codigos') ? el('button', { class: 'btn sec', 'aria-label': 'Escanear código', on: () => escanear((cod) => {
+    const p = E.productos.find((x) => [x.codigo_barras, x.sku].includes(cod));
+    if (!p) { inp.value = cod; E.busca = cod; pintarRejilla(); return aviso(`No hay producto con el código ${cod}`); }
+    if (agregar(p)) { pintarCarrito(); aviso(`${p.nombre} agregado`); }
+  }) }, [icono('codigo', 20), 'Escanear']) : null;
+  c.append(el('div', { class: 'barra-acciones' }, [caja, escaner]), rejilla);
   pintarRejilla();
   const carrito = el('div', { class: 'carrito', id: 'carrito' });
   c.append(carrito);
@@ -466,6 +489,11 @@ function hojaCobrar(total, alTerminar) {
   const campoRec = el('label', { class: 'campo' }, ['Con cuánto paga', recibido]);
   const nit = el('input', { placeholder: 'CF', value: 'CF', autocomplete: 'off' });
   const err = el('p', { class: 'error', hidden: true });
+  // Cliente (opcional): para el crédito y para juntar puntos
+  const conLealtad = E.modulos.includes('lealtad');
+  const cliente = E.modulos.includes('clientes') ? el('select', {}, [el('option', { value: '', text: 'Sin cliente' })]) : null;
+  if (cliente) cargarClientes().then(() => { cliente.append(...E.clientes.map((x) => el('option', { value: x.id, text: x.nombre }))); }).catch(() => {});
+  cliente?.addEventListener('change', () => { const x = E.clientes.find((y) => y.id === cliente.value); if (x?.nit) nit.value = x.nit; });
   const pintarMetodos = () => metodos.replaceChildren(...[['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia'], ['credito', 'Al crédito']].map(([id, n]) =>
     el('button', { type: 'button', 'aria-pressed': String(metodo === id), on: () => { metodo = id; campoRec.hidden = metodo !== 'efectivo'; pintarMetodos(); } }, n)));
   recibido.addEventListener('input', () => { const r = Number(recibido.value); vuelto.textContent = r >= total ? `Vuelto: ${q(r - total)}` : ''; });
@@ -476,11 +504,13 @@ function hojaCobrar(total, alTerminar) {
     const venta = {
       id: crypto.randomUUID(), creado_en: new Date().toISOString(), total: Number(total.toFixed(2)), nit: nit.value.trim() || 'CF',
       items: E.carrito.map((i) => ({ producto_id: i.id, cantidad: i.cantidad, precio: i.precio, nombre: i.nombre })),
-      pagos: metodo === 'credito' ? [] : [{ monto: Number(total.toFixed(2)), metodo }]
+      pagos: metodo === 'credito' ? [] : [{ monto: Number(total.toFixed(2)), metodo }],
+      cliente_id: cliente?.value || null
     };
+    if (metodo === 'credito' && !venta.cliente_id && cliente) { err.textContent = 'Para vender al crédito elige el cliente.'; err.hidden = false; btn.disabled = false; btn.textContent = 'Confirmar cobro'; return; }
     let sinRed = !navigator.onLine, error = null;
     if (!sinRed) {
-      ({ error } = await sb.rpc('registrar_venta', { p_items: venta.items.map(({ nombre, ...i }) => i), p_pagos: venta.pagos, p_id: venta.id, p_nit: venta.nit }));
+      ({ error } = await sb.rpc('registrar_venta', { p_items: venta.items.map(({ nombre, ...i }) => i), p_pagos: venta.pagos, p_id: venta.id, p_nit: venta.nit, p_cliente_id: venta.cliente_id }));
       if (error && esRed(error)) { sinRed = true; error = null; }
     }
     btn.disabled = false; btn.textContent = 'Confirmar cobro';
@@ -491,9 +521,15 @@ function hojaCobrar(total, alTerminar) {
     }
     E.carrito = [];
     if (!sinRed) { E.cargado.productos = false; try { await cargarProductos(true); } catch { /* se recarga después */ } }
-    cerrar(); efectoVenta(); aviso(sinRed ? 'Venta guardada sin internet: se subirá sola' : 'Venta guardada'); pintarBandas(); alTerminar();
+    let extra = '';
+    const pts = Math.floor(venta.total / Number(E.negocio.ajustes?.lealtad?.cada || 10));
+    if (conLealtad && venta.cliente_id && pts > 0 && !sinRed) {
+      const { data: saldo, error: ep } = await sb.rpc('mover_puntos', { p_cliente: venta.cliente_id, p_puntos: pts, p_motivo: 'Compra', p_venta: venta.id });
+      if (!ep) extra = ` · +${pts} puntos (${saldo})`;
+    }
+    cerrar(); efectoVenta(); aviso((sinRed ? 'Venta guardada sin internet: se subirá sola' : 'Venta guardada') + extra); pintarBandas(); alTerminar();
   });
-  const cerrar = hoja('Cobrar', [el('p', { class: 'total-grande', text: q(total) }), metodos, campoRec, vuelto, el('label', { class: 'campo' }, ['NIT del cliente', nit]), err, btn]);
+  const cerrar = hoja('Cobrar', [el('p', { class: 'total-grande', text: q(total) }), metodos, campoRec, vuelto, cliente ? el('label', { class: 'campo' }, [conLealtad ? 'Cliente (junta puntos)' : 'Cliente', cliente]) : null, el('label', { class: 'campo' }, ['NIT del cliente', nit]), err, btn]);
 }
 
 // ---------- Productos ----------
@@ -524,6 +560,7 @@ function hojaProducto(p, alGuardar) {
     precio: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: p ? p.precio : '' }),
     costo: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: p ? p.costo : '' }),
     sku: el('input', { value: p?.sku || '', placeholder: 'Opcional' }),
+    codigo: el('input', { value: p?.codigo_barras || '', placeholder: 'Escanéalo o escríbelo', inputmode: 'numeric' }),
     minimo: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', value: p ? p.stock_minimo : '0' }),
     cantidad: el('input', { type: 'number', inputmode: 'decimal', step: '1', placeholder: nuevo ? '0' : 'Ej. 10 o -2' })
   };
@@ -538,6 +575,7 @@ function hojaProducto(p, alGuardar) {
     if (nuevo && cant < 0) { err.textContent = 'La existencia inicial no puede ser negativa.'; err.hidden = false; return; }
     btn.disabled = true;
     const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0) };
+    if (E.modulos.includes('codigos')) datos.codigo_barras = f.codigo.value.trim() || null;
     let id = p?.id, error;
     if (nuevo) { const r = await sb.from('productos').insert(datos).select('id').single(); id = r.data?.id; error = r.error; }
     else ({ error } = await sb.from('productos').update(datos).eq('id', id));
@@ -556,6 +594,7 @@ function hojaProducto(p, alGuardar) {
     el('label', { class: 'campo' }, ['Nombre', f.nombre]),
     el('div', { class: 'fila2' }, [el('label', { class: 'campo' }, ['Precio de venta', f.precio]), el('label', { class: 'campo' }, ['Costo', f.costo])]),
     el('div', { class: 'fila2' }, [el('label', { class: 'campo' }, ['SKU o código', f.sku]), el('label', { class: 'campo' }, ['Avisar cuando queden', f.minimo])]),
+    E.modulos.includes('codigos') ? el('div', { class: 'fila-boton' }, [el('label', { class: 'campo' }, ['Código de barras', f.codigo]), el('button', { type: 'button', class: 'btn sec', 'aria-label': 'Escanear', on: () => escanear((cod) => { f.codigo.value = cod; }) }, icono('codigo', 20))]) : null,
     el('label', { class: 'campo' }, [nuevo ? 'Cuántos tienes ahora' : `Sumar o restar existencias (hoy: ${fmtCant(E.stock[p.id])})`, f.cantidad]),
     err, puedeEscribir() ? btn : el('p', { class: 'ayuda', text: 'Solo lectura mientras la app esté suspendida.' }), borrar
   ]);
@@ -657,4 +696,8 @@ setInterval(sincronizar, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
 sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion) setTimeout(() => arrancar().catch(mostrarFalla), 0); });
 function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
+// ---------- Módulos ----------
+const K = { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes,
+  puedeEscribir, fmtCant, ir, pintarApp, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
+Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K));
 arrancar().catch(mostrarFalla);
