@@ -1,0 +1,568 @@
+// KNOVA · Módulos (tandas 2 y 3): proveedores y compras, recetas y producción,
+// lotes, cotizaciones, lealtad, servicios por fases, CRM, evidencias, catálogo,
+// asistente, avisos por WhatsApp y factura electrónica. Tablas en modulos_v4.sql.
+
+const fechaCorta = (d) => new Date(d).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const dia = (d) => d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-GT', { day: 'numeric', month: 'short' }) : '—';
+const hoyLocal = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Guatemala' });
+const masDias = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA', { timeZone: 'America/Guatemala' }); };
+const diasHasta = (f) => Math.round((new Date(f + 'T12:00:00') - new Date(hoyLocal() + 'T12:00:00')) / 864e5);
+const telWa = (t) => { const d = String(t || '').replace(/\D/g, ''); return d ? (d.length === 8 ? '502' + d : d) : null; };
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function modulosExtra(K) {
+  const { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes, puedeEscribir, fmtCant, cifra, ir, agregar, PAGO } = K;
+  Object.assign(ICONOS, {
+    proveedores: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01',
+    recetas: 'M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h3',
+    lotes: 'M8 2v3M16 2v3M3 8h18M5 5h14v16H5zM12 12v3l2 1',
+    cotizaciones: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4',
+    lealtad: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    servicios: 'M4 6h16M4 12h10M4 18h6M18 14l2 2 3-4',
+    crm: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
+    evidencias: 'M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+    catalogo: 'M4 4h7v16H4zM13 4h7v16h-7zM6 8h3M15 8h3',
+    asistente: 'M12 3v3M5 9h14v10H5zM9 13h.01M15 13h.01M9 17h6',
+    whatsapp: 'M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6zM9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 .8c-1-.4-1.9-1.3-2.3-2.3l.8-1-1-2z',
+    fel: 'M6 2h9l5 5v15H6zM15 2v5h5M9 13l2 2 4-4'
+  });
+  const vacio = (t) => el('div', { class: 'vacio', text: t });
+  const err = () => el('p', { class: 'error', hidden: true });
+  const mostrar = (p, e) => { p.textContent = mensajeError(e); p.hidden = false; };
+  const num = (attrs = {}) => el('input', { type: 'number', inputmode: 'decimal', step: '0.01', ...attrs });
+  const campo = (t, i) => el('label', { class: 'campo' }, [t, i]);
+  const boton = (t, on) => el('div', { class: 'barra-acciones' }, [el('button', { class: 'btn', on }, [icono('mas', 20), t])]);
+  const selProducto = (vacioTxt = 'Elige un producto') => el('select', {}, [el('option', { value: '', text: vacioTxt }), ...E.productos.map((p) => el('option', { value: p.id, text: p.nombre }))]);
+  const selCliente = () => el('select', {}, [el('option', { value: '', text: 'Sin cliente / escribir nombre' }), ...E.clientes.map((x) => el('option', { value: x.id, text: x.nombre }))]);
+  const nombreProd = (id) => E.productos.find((p) => p.id === id)?.nombre || 'Producto';
+  const guardarAjustes = async (parte) => {
+    const ajustes = { ...(E.negocio.ajustes || {}), ...parte };
+    const { error } = await sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: null, p_ajustes: ajustes });
+    if (!error) E.negocio.ajustes = ajustes;
+    return error;
+  };
+  // Editor de renglones (producto + cantidad + precio/costo), para compras, recetas y cotizaciones
+  function renglones({ conPrecio, etiquetaPrecio = 'Precio', precioDe = (p) => p.precio, libre = false }) {
+    const filas = [];
+    const caja = el('div', { class: 'lista' });
+    const total = el('p', { class: 'ayuda', style: 'text-align:right;font-weight:600' });
+    const sumar = () => { total.textContent = conPrecio ? 'Total: ' + q(filas.reduce((t, f) => t + Number(f.cant.value || 0) * Number(f.precio.value || 0), 0)) : ''; };
+    const agregarFila = (ini = {}) => {
+      const prod = selProducto(libre ? 'Producto o escribe abajo' : 'Elige un producto');
+      const desc = libre ? el('input', { placeholder: 'O describe (ej. Servicio de entrega)', value: ini.descripcion && !ini.producto_id ? ini.descripcion : '' }) : null;
+      const cant = num({ min: '0', step: '0.001', value: ini.cantidad ?? '1', style: 'width:84px' });
+      const precio = conPrecio ? num({ min: '0', value: ini.precio ?? '', style: 'width:96px', placeholder: etiquetaPrecio }) : null;
+      if (ini.producto_id) prod.value = ini.producto_id;
+      prod.addEventListener('change', () => { const p = E.productos.find((x) => x.id === prod.value); if (p && precio && !precio.value) precio.value = Number(precioDe(p) || 0).toFixed(2); sumar(); });
+      [cant, precio].forEach((i) => i?.addEventListener('input', sumar));
+      const f = { prod, desc, cant, precio };
+      const fila = el('div', { class: 'renglon', style: 'flex-wrap:wrap;gap:8px' }, [el('div', { class: 'info', style: 'min-width:180px' }, [prod, desc]), cant, precio,
+        el('button', { class: 'icono-btn', style: 'background:transparent;color:var(--suave)', 'aria-label': 'Quitar', on: () => { filas.splice(filas.indexOf(f), 1); fila.remove(); sumar(); } }, icono('cerrar', 18))]);
+      filas.push(f); caja.append(fila); sumar();
+    };
+    const nodo = el('div', {}, [caja, el('button', { type: 'button', class: 'btn sec ancho', on: () => agregarFila() }, [icono('mas', 18), 'Agregar renglón']), total]);
+    const valores = () => filas.map((f) => ({
+      producto_id: f.prod.value || null, descripcion: f.prod.value ? nombreProd(f.prod.value) : (f.desc?.value.trim() || ''),
+      cantidad: Number(f.cant.value || 0), ...(conPrecio ? { precio: Number(f.precio.value || 0) } : {})
+    })).filter((v) => (v.producto_id || v.descripcion) && v.cantidad > 0);
+    return { nodo, agregarFila, valores };
+  }
+
+  // ===================== Proveedores y compras =====================
+  async function pProveedores(c) {
+    enCarga(c);
+    try { await cargarProductos(); } catch (e) { return falla(c, e); }
+    const [prov, comp] = await Promise.all([
+      sb.from('proveedores').select('id,nombre,telefono,correo,nit,nota').is('borrado_en', null).order('nombre'),
+      sb.from('compras').select('id,folio,proveedor_id,total,items,nota,creado_en').order('creado_en', { ascending: false }).limit(50)
+    ]);
+    if (prov.error) return falla(c, prov.error);
+    const nombreProv = (id) => prov.data.find((p) => p.id === id)?.nombre || 'Sin proveedor';
+    const recargar = () => { E.cargado.productos = false; pProveedores(c.replaceChildren() || c); };
+    c.replaceChildren(
+      puedeEscribir() ? el('div', { class: 'barra-acciones' }, [
+        el('button', { class: 'btn acento', on: () => hojaCompra(prov.data, recargar) }, [icono('mas', 20), 'Registrar compra']),
+        el('button', { class: 'btn sec', on: () => hojaProveedor(null, recargar) }, 'Nuevo proveedor')]) : null,
+      el('h2', { text: 'Proveedores' }),
+      el('div', { class: 'lista' }, prov.data.length ? prov.data.map((p) => el('button', { class: 'renglon', on: () => hojaProveedor(p, recargar) }, [
+        el('div', { class: 'info' }, [el('strong', { text: p.nombre }), el('span', { text: [p.telefono, p.nit, p.nota].filter(Boolean).join(' · ') || 'Sin datos' })])])) : vacio('Agrega a quién le compras.')),
+      el('h2', { text: 'Últimas compras' }),
+      el('div', { class: 'lista' }, (comp.data || []).length ? comp.data.map((x) => el('button', { class: 'renglon', on: () => hoja(`Compra #${x.folio}`, [
+        el('p', { class: 'ayuda', text: `${nombreProv(x.proveedor_id)} · ${fechaCorta(x.creado_en)}${x.nota ? ' · ' + x.nota : ''}` }),
+        el('div', { class: 'lista' }, x.items.map((i) => el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: nombreProd(i.producto_id) }), el('span', { text: `${fmtCant(i.cantidad)} × ${q(i.costo)}` })]), el('span', { class: 'num', text: q(i.cantidad * (i.costo || 0)) })]))),
+        el('p', { class: 'total-grande', text: q(x.total) })]) }, [
+        el('div', { class: 'info' }, [el('strong', { text: `Compra #${x.folio} · ${nombreProv(x.proveedor_id)}` }), el('span', { text: `${x.items.length} producto(s) · ${fechaCorta(x.creado_en)}` })]), el('span', { class: 'num', text: q(x.total) })])) : vacio('Aún no registras compras.')));
+  }
+  function hojaProveedor(p, listo) {
+    const f = { nombre: el('input', { value: p?.nombre || '' }), telefono: el('input', { type: 'tel', value: p?.telefono || '' }), nit: el('input', { value: p?.nit || '' }), nota: el('input', { value: p?.nota || '', placeholder: 'Ej. Entrega martes y viernes' }) };
+    const e = err(), b = el('button', { class: 'btn ancho', text: 'Guardar' });
+    b.addEventListener('click', async () => {
+      const d = { nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim() || null, nit: f.nit.value.trim() || null, nota: f.nota.value.trim() || null };
+      if (d.nombre.length < 2) return mostrar(e, { message: 'Escribe el nombre.' });
+      const { error } = p ? await sb.from('proveedores').update(d).eq('id', p.id) : await sb.from('proveedores').insert(d);
+      if (error) return mostrar(e, error);
+      cerrar(); aviso('Proveedor guardado'); listo();
+    });
+    const wa = telWa(p?.telefono);
+    const cerrar = hoja(p ? p.nombre : 'Nuevo proveedor', [campo('Nombre', f.nombre), el('div', { class: 'fila2' }, [campo('Teléfono', f.telefono), campo('NIT', f.nit)]), campo('Nota', f.nota), e,
+      puedeEscribir() ? b : null, wa ? el('a', { class: 'btn sec ancho', href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener', text: 'Escribirle por WhatsApp' }) : null]);
+  }
+  function hojaCompra(provs, listo) {
+    const prov = el('select', {}, [el('option', { value: '', text: 'Sin proveedor' }), ...provs.map((p) => el('option', { value: p.id, text: p.nombre }))]);
+    const r = renglones({ conPrecio: true, etiquetaPrecio: 'Costo c/u', precioDe: (p) => p.costo });
+    const nota = el('input', { placeholder: 'Ej. Factura 1234' }), e = err(), b = el('button', { class: 'btn acento ancho', text: 'Guardar compra (suma al inventario)' });
+    b.addEventListener('click', async () => {
+      const items = r.valores().filter((i) => i.producto_id).map((i) => ({ producto_id: i.producto_id, cantidad: i.cantidad, costo: i.precio }));
+      if (!items.length) return mostrar(e, { message: 'Agrega al menos un producto con cantidad.' });
+      b.disabled = true;
+      const { data, error } = await sb.rpc('registrar_compra', { p_proveedor: prov.value || null, p_items: items, p_nota: nota.value.trim() || null });
+      b.disabled = false; if (error) return mostrar(e, error);
+      cerrar(); aviso(`Compra #${data} guardada. Inventario y costos al día.`); listo();
+    });
+    r.agregarFila();
+    const cerrar = hoja('Registrar compra', [campo('Proveedor', prov), r.nodo, campo('Nota', nota), e, b]);
+  }
+
+  // ===================== Recetas y producción =====================
+  async function pRecetas(c) {
+    enCarga(c);
+    try { await cargarProductos(); } catch (e) { return falla(c, e); }
+    const { data, error } = await sb.from('recetas').select('producto_id,rinde,insumos,nota');
+    if (error) return falla(c, error);
+    const costoDe = (rc) => rc.insumos.reduce((t, i) => t + Number(i.cantidad) * Number(E.productos.find((p) => p.id === i.producto_id)?.costo || 0), 0) / Number(rc.rinde || 1);
+    const recargar = () => { E.cargado.productos = false; pRecetas(c.replaceChildren() || c); };
+    c.replaceChildren(
+      puedeEscribir() ? boton('Nueva receta', () => hojaReceta(null, data, recargar)) : null,
+      el('p', { class: 'ayuda', text: 'Anota qué lleva cada producto y cuánto rinde. Al producir, se descuentan los insumos y se suma lo que hiciste, con su costo real.' }),
+      el('div', { class: 'lista' }, data.length ? data.map((rc) => {
+        const p = E.productos.find((x) => x.id === rc.producto_id), co = costoDe(rc), pr = Number(p?.precio || 0);
+        return el('button', { class: 'renglon', on: () => hojaReceta(rc, data, recargar) }, [
+          el('div', { class: 'info' }, [el('strong', { text: p?.nombre || 'Producto borrado' }), el('span', { text: `${rc.insumos.length} insumo(s) · rinde ${fmtCant(rc.rinde)} · cuesta ${q(co)} c/u · hay ${fmtCant(E.stock[rc.producto_id])}` })]),
+          el('span', { class: 'chip ' + (pr && co ? ((pr - co) / pr >= 0.3 ? 'ok' : 'alerta') : ''), text: pr && co ? Math.round((pr - co) / pr * 100) + '%' : '—' })]);
+      }) : vacio('Aún no hay recetas.')));
+  }
+  function hojaReceta(rc, todas, listo) {
+    const prod = selProducto('¿Qué producto sale?'); if (rc) { prod.value = rc.producto_id; prod.disabled = true; }
+    const rinde = num({ min: '0.001', step: '0.001', value: rc?.rinde ?? '1' });
+    const r = renglones({ conPrecio: false });
+    (rc?.insumos || []).forEach((i) => r.agregarFila(i)); if (!rc) r.agregarFila();
+    const costo = el('p', { class: 'ayuda', style: 'font-weight:600' });
+    const calc = () => { const v = r.valores().filter((i) => i.producto_id); const t = v.reduce((s, i) => s + i.cantidad * Number(E.productos.find((p) => p.id === i.producto_id)?.costo || 0), 0); costo.textContent = `Costo por unidad: ${q(t / Number(rinde.value || 1))}`; };
+    r.nodo.addEventListener('input', calc); r.nodo.addEventListener('change', calc); rinde.addEventListener('input', calc);
+    const e = err(), b = el('button', { class: 'btn ancho', text: 'Guardar receta' });
+    b.addEventListener('click', async () => {
+      const insumos = r.valores().filter((i) => i.producto_id).map(({ producto_id, cantidad }) => ({ producto_id, cantidad }));
+      if (!prod.value || !insumos.length) return mostrar(e, { message: 'Elige el producto y al menos un insumo.' });
+      if (insumos.some((i) => i.producto_id === prod.value)) return mostrar(e, { message: 'Un producto no puede llevarse a sí mismo.' });
+      const d = { producto_id: prod.value, rinde: Number(rinde.value || 1), insumos };
+      const { error } = rc ? await sb.from('recetas').update(d).eq('producto_id', rc.producto_id) : await sb.from('recetas').insert(d);
+      if (error) return mostrar(e, /duplicate|unique/i.test(error.message) ? { message: 'Ese producto ya tiene receta.' } : error);
+      cerrar(); aviso('Receta guardada'); listo();
+    });
+    const cuanto = num({ min: '1', step: '1', placeholder: 'Ej. 60' });
+    const bProd = el('button', { class: 'btn acento ancho', text: 'Producir' });
+    bProd.addEventListener('click', async () => {
+      if (!(Number(cuanto.value) > 0)) return mostrar(e, { message: '¿Cuántos hiciste?' });
+      bProd.disabled = true;
+      const { data, error } = await sb.rpc('producir', { p_producto: rc.producto_id, p_cantidad: Number(cuanto.value) });
+      bProd.disabled = false; if (error) return mostrar(e, error);
+      cerrar(); aviso(`Listo: +${cuanto.value}. Costo real ${q(data)} c/u`); listo();
+    });
+    const cerrar = hoja(rc ? nombreProd(rc.producto_id) : 'Nueva receta', [
+      campo('Producto que sale', prod), campo('¿Cuántos salen con esta receta?', rinde), el('h3', { text: 'Lleva' }), r.nodo, costo, e, puedeEscribir() ? b : null,
+      rc && puedeEscribir() ? el('h3', { text: 'Producir' }) : null, rc && puedeEscribir() ? campo('¿Cuántos hiciste?', cuanto) : null, rc && puedeEscribir() ? bProd : null]);
+    calc();
+  }
+
+  // ===================== Lotes y vencimientos =====================
+  async function pLotes(c) {
+    enCarga(c);
+    try { await cargarProductos(); } catch (e) { return falla(c, e); }
+    const { data, error } = await sb.from('lotes').select('id,producto_id,numero,vence,cantidad').eq('terminado', false).order('vence');
+    if (error) return falla(c, error);
+    const recargar = () => pLotes(c.replaceChildren() || c);
+    const vencidos = data.filter((l) => diasHasta(l.vence) < 0).length, pronto = data.filter((l) => diasHasta(l.vence) >= 0 && diasHasta(l.vence) <= 7).length;
+    c.replaceChildren(
+      puedeEscribir() ? boton('Nuevo lote', () => hojaLote(recargar)) : null,
+      el('section', { class: 'cifras' }, [cifra('Vencidos', String(vencidos)), cifra('Vencen en 7 días', String(pronto)), cifra('Lotes activos', String(data.length))]),
+      el('div', { class: 'lista' }, data.length ? data.map((l) => {
+        const d = diasHasta(l.vence);
+        return el('div', { class: 'renglon' }, [
+          el('div', { class: 'info' }, [el('strong', { text: `${nombreProd(l.producto_id)}${l.numero ? ' · lote ' + l.numero : ''}` }), el('span', { text: `${fmtCant(l.cantidad)} · vence ${dia(l.vence)}` })]),
+          el('span', { class: 'chip ' + (d < 0 ? 'mal' : d <= 7 ? 'alerta' : 'ok'), text: d < 0 ? `Venció hace ${-d} d` : d === 0 ? 'Vence hoy' : `${d} días` }),
+          puedeEscribir() ? el('button', { class: 'btn sec', style: 'height:40px', text: 'Terminado', on: async () => { const { error: e } = await sb.from('lotes').update({ terminado: true }).eq('id', l.id); if (e) return aviso(mensajeError(e)); aviso('Lote cerrado'); recargar(); } }) : null]);
+      }) : vacio('Sin lotes. Agrega los productos que vencen.')));
+  }
+  function hojaLote(listo) {
+    const prod = selProducto(), numero = el('input', { placeholder: 'Opcional' }), vence = el('input', { type: 'date', value: masDias(30) }), cant = num({ min: '0', step: '1' });
+    const e = err(), b = el('button', { class: 'btn acento ancho', text: 'Guardar lote' });
+    b.addEventListener('click', async () => {
+      if (!prod.value || !vence.value) return mostrar(e, { message: 'Elige el producto y la fecha.' });
+      const { error } = await sb.from('lotes').insert({ producto_id: prod.value, numero: numero.value.trim() || null, vence: vence.value, cantidad: Number(cant.value || 0) });
+      if (error) return mostrar(e, error);
+      cerrar(); aviso('Lote guardado'); listo();
+    });
+    const cerrar = hoja('Nuevo lote', [campo('Producto', prod), el('div', { class: 'fila2' }, [campo('Vence', vence), campo('Cantidad', cant)]), campo('Número de lote', numero), e, b]);
+  }
+
+  // ===================== Cotizaciones =====================
+  const ESTADOS_COT = { enviada: ['', 'Enviada'], aceptada: ['ok', 'Aceptada'], rechazada: ['mal', 'Rechazada'], vendida: ['ok', 'Vendida'] };
+  async function pCotizaciones(c) {
+    enCarga(c);
+    try { await Promise.all([cargarProductos(), cargarClientes()]); } catch (e) { return falla(c, e); }
+    const { data, error } = await sb.from('cotizaciones').select('*').order('creado_en', { ascending: false }).limit(100);
+    if (error) return falla(c, error);
+    const recargar = () => pCotizaciones(c.replaceChildren() || c);
+    c.replaceChildren(puedeEscribir() ? boton('Nueva cotización', () => hojaCotizacion(recargar)) : null,
+      el('div', { class: 'lista' }, data.length ? data.map((x) => el('button', { class: 'renglon', on: () => hojaVerCot(x, recargar) }, [
+        el('div', { class: 'info' }, [el('strong', { text: `#${x.folio} · ${x.cliente_nombre || E.clientes.find((y) => y.id === x.cliente_id)?.nombre || 'Sin cliente'}` }), el('span', { text: `${dia(x.creado_en)}${x.vence ? ' · válida hasta ' + dia(x.vence) : ''}` })]),
+        el('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px' }, [el('span', { class: 'num', text: q(x.total) }), el('span', { class: 'chip ' + ESTADOS_COT[x.estado][0], text: ESTADOS_COT[x.estado][1] })])])) : vacio('Aún no hay cotizaciones.')));
+  }
+  function hojaCotizacion(listo) {
+    const cli = selCliente(), nombre = el('input', { placeholder: 'Ej. Hotel Las Flores' }), vence = el('input', { type: 'date', value: masDias(15) }), nota = el('input', { placeholder: 'Ej. Precios incluyen IVA' });
+    cli.addEventListener('change', () => { nombre.value = E.clientes.find((x) => x.id === cli.value)?.nombre || ''; });
+    const r = renglones({ conPrecio: true, libre: true }); r.agregarFila();
+    const e = err(), b = el('button', { class: 'btn acento ancho', text: 'Guardar cotización' });
+    b.addEventListener('click', async () => {
+      const items = r.valores();
+      if (!items.length) return mostrar(e, { message: 'Agrega al menos un renglón.' });
+      if (!cli.value && nombre.value.trim().length < 2) return mostrar(e, { message: 'Elige o escribe el cliente.' });
+      b.disabled = true;
+      const { data, error } = await sb.rpc('crear_cotizacion', { p_cliente: cli.value || null, p_cliente_nombre: nombre.value.trim() || null, p_items: items, p_vence: vence.value || null, p_nota: nota.value.trim() || null });
+      b.disabled = false; if (error) return mostrar(e, error);
+      cerrar(); aviso(`Cotización #${data} guardada`); listo();
+    });
+    const cerrar = hoja('Nueva cotización', [campo('Cliente', cli), campo('Nombre en la cotización', nombre), r.nodo, el('div', { class: 'fila2' }, [campo('Válida hasta', vence), campo('Nota', nota)]), e, b]);
+  }
+  function imprimirCot(x) {
+    const n = E.negocio, t = n.tema || {};
+    const filas = x.items.map((i) => `<tr><td>${esc(i.descripcion)}</td><td class="n">${fmtCant(i.cantidad)}</td><td class="n">${q(i.precio)}</td><td class="n">${q(i.cantidad * i.precio)}</td></tr>`).join('');
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Cotización ${x.folio} · ${esc(n.nombre)}</title><style>
+      body{font:14px system-ui,sans-serif;color:#15171C;margin:40px}h1{margin:0;color:${esc(t.boton || '#0B1F3A')}}.cab{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid ${esc(t.acento || '#C9A227')};padding-bottom:16px;margin-bottom:24px}
+      table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #E4E2DC;text-align:left}.n{text-align:right}tfoot td{font-weight:700;font-size:16px}img{max-height:64px}
+    </style></head><body><div class="cab"><div>${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<h1>${esc(n.nombre)}</h1></div><div style="text-align:right"><strong>Cotización #${x.folio}</strong><br>${dia(x.creado_en)}${x.vence ? '<br>Válida hasta ' + dia(x.vence) : ''}</div></div>
+    <p><strong>Para:</strong> ${esc(x.cliente_nombre || E.clientes.find((y) => y.id === x.cliente_id)?.nombre || '')}</p>
+    <table><thead><tr><th>Descripción</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Total</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><td colspan="3" class="n">Total</td><td class="n">${q(x.total)}</td></tr></tfoot></table>
+    ${x.nota ? `<p>${esc(x.nota)}</p>` : ''}</body></html>`;
+    const f = el('iframe', { style: 'position:fixed;width:0;height:0;border:0', title: 'Imprimir' });
+    document.body.append(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 2000); }, 300);
+  }
+  function hojaVerCot(x, listo) {
+    const cliente = E.clientes.find((y) => y.id === x.cliente_id), wa = telWa(cliente?.telefono);
+    const texto = `Cotización #${x.folio} de ${E.negocio.nombre}:\n` + x.items.map((i) => `• ${i.descripcion}: ${fmtCant(i.cantidad)} × ${q(i.precio)}`).join('\n') + `\nTotal: ${q(x.total)}${x.vence ? `\nVálida hasta ${dia(x.vence)}` : ''}`;
+    const estado = async (e) => { const { error } = await sb.from('cotizaciones').update({ estado: e }).eq('id', x.id); if (error) return aviso(mensajeError(error)); cerrar(); aviso('Listo'); listo(); };
+    const vender = () => {
+      const conProd = x.items.filter((i) => i.producto_id && E.productos.some((p) => p.id === i.producto_id));
+      if (!conProd.length) return aviso('Esta cotización no tiene productos del inventario.');
+      E.carrito = conProd.map((i) => ({ id: i.producto_id, nombre: i.descripcion, precio: Number(i.precio), cantidad: Number(i.cantidad) }));
+      sb.from('cotizaciones').update({ estado: 'vendida' }).eq('id', x.id).then(() => {});
+      cerrar(); ir('vender');
+    };
+    const cerrar = hoja(`Cotización #${x.folio}`, [
+      el('div', { class: 'lista' }, x.items.map((i) => el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: i.descripcion }), el('span', { text: `${fmtCant(i.cantidad)} × ${q(i.precio)}` })]), el('span', { class: 'num', text: q(i.cantidad * i.precio) })]))),
+      el('p', { class: 'total-grande', text: q(x.total) }),
+      el('button', { class: 'btn acento ancho', on: () => imprimirCot(x), text: 'Imprimir o guardar PDF' }),
+      el('a', { class: 'btn sec ancho', href: wa ? `https://wa.me/${wa}?text=${encodeURIComponent(texto)}` : `https://wa.me/?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener', text: 'Mandar por WhatsApp' }),
+      puedeEscribir() && x.estado !== 'vendida' ? el('div', { class: 'fila2' }, [el('button', { class: 'btn sec', on: () => estado('aceptada'), text: 'La aceptó' }), el('button', { class: 'btn sec', on: () => estado('rechazada'), text: 'No la aceptó' })]) : null,
+      puedeEscribir() && x.estado !== 'vendida' && E.modulos.includes('ventas') ? el('button', { class: 'btn ancho', on: vender, text: 'Convertir en venta' }) : null]);
+  }
+
+  // ===================== Lealtad =====================
+  async function pLealtad(c) {
+    enCarga(c);
+    try { await cargarClientes(true); } catch (e) { return falla(c, e); }
+    const { data, error } = await sb.from('v_puntos').select('cliente_id,puntos');
+    if (error) return falla(c, error);
+    const pts = Object.fromEntries(data.map((r) => [r.cliente_id, r.puntos]));
+    const cada = Number(E.negocio.ajustes?.lealtad?.cada || 10);
+    const lista = el('div', { class: 'lista' });
+    const pintar = () => {
+      const xs = filtrar(E.clientes, E.busca, ['nombre', 'telefono', 'nit']).sort((a, b) => (pts[b.id] || 0) - (pts[a.id] || 0));
+      lista.replaceChildren(...xs.map((x) => el('button', { class: 'renglon', on: () => hojaPuntos(x, pts[x.id] || 0, () => pLealtad(c.replaceChildren() || c)) }, [
+        el('div', { class: 'info' }, [el('strong', { text: x.nombre }), el('span', { text: x.telefono || 'Sin teléfono' })]), el('span', { class: 'chip ' + ((pts[x.id] || 0) > 0 ? 'ok' : ''), text: `${pts[x.id] || 0} pts` })])));
+      if (!xs.length) lista.append(vacio('Agrega clientes en Clientes para que junten puntos.'));
+    };
+    const { caja } = cajaBusca('Buscar cliente', pintar);
+    const regla = num({ min: '1', step: '1', value: String(cada), style: 'width:90px' });
+    const guardar = el('button', { class: 'btn sec', style: 'height:44px', text: 'Guardar', on: async () => { const e = await guardarAjustes({ lealtad: { cada: Number(regla.value || 10) } }); aviso(e ? mensajeError(e) : 'Regla guardada'); } });
+    c.replaceChildren(
+      el('section', { class: 'panel' }, [el('h2', { text: 'Regla' }), el('div', { class: 'fila-boton' }, [el('label', { class: 'campo' }, ['1 punto por cada Q', regla]), E.rol === 'dueno' ? guardar : null]),
+        el('p', { class: 'ayuda', text: 'Al cobrar, elige al cliente y sus puntos se suman solos. Aquí los canjeas.' })]),
+      el('div', { class: 'barra-acciones' }, [caja]), lista);
+    pintar();
+  }
+  function hojaPuntos(x, saldo, listo) {
+    const cant = num({ step: '1', min: '1', placeholder: 'Ej. 50' }), motivo = el('input', { placeholder: 'Ej. Pastel gratis' }), e = err();
+    const mover = async (signo) => {
+      const n = Math.round(Number(cant.value || 0)); if (!(n > 0)) return mostrar(e, { message: 'Escribe los puntos.' });
+      const { data, error } = await sb.rpc('mover_puntos', { p_cliente: x.id, p_puntos: signo * n, p_motivo: motivo.value.trim() || (signo < 0 ? 'Canje' : 'Regalo') });
+      if (error) return mostrar(e, error);
+      cerrar(); aviso(`${x.nombre}: ${data} puntos`); listo();
+    };
+    const cerrar = hoja(x.nombre, [el('p', { class: 'total-grande', text: `${saldo} puntos` }), el('div', { class: 'fila2' }, [campo('Puntos', cant), campo('Motivo', motivo)]), e,
+      puedeEscribir() ? el('div', { class: 'fila2' }, [el('button', { class: 'btn acento', on: () => mover(-1), text: 'Canjear' }), el('button', { class: 'btn sec', on: () => mover(1), text: 'Regalar' })]) : null]);
+  }
+
+  // ===================== Servicios por fases =====================
+  async function pServicios(c) {
+    enCarga(c);
+    try { await cargarClientes(); } catch (e) { return falla(c, e); }
+    let ver = 'abierta';
+    const lista = el('div', { class: 'lista' }), filtros = el('div', { class: 'filtros' });
+    const recargar = () => cargar();
+    async function cargar() {
+      filtros.replaceChildren(...[['abierta', 'En curso'], ['terminada', 'Terminados']].map(([k, t]) => el('button', { 'aria-pressed': String(ver === k), on: () => { ver = k; cargar(); }, text: t })));
+      const { data, error } = await sb.from('ordenes_servicio').select('*').eq('estado', ver).order(ver === 'abierta' ? 'proxima_fecha' : 'actualizado_en', { ascending: ver === 'abierta', nullsFirst: false }).limit(200);
+      if (error) return falla(lista, error);
+      lista.replaceChildren(...data.map((o) => {
+        const n = o.fases.length, cli = o.cliente_nombre || E.clientes.find((y) => y.id === o.cliente_id)?.nombre || '';
+        return el('button', { class: 'renglon', on: () => hojaOrden(o, recargar) }, [
+          el('div', { class: 'info' }, [el('strong', { text: `#${o.folio} · ${o.titulo}` }), el('span', { text: `${cli}${o.proxima_fecha ? ' · ' + dia(o.proxima_fecha) : ''}` }),
+            el('div', { class: 'fases' }, o.fases.map((f, i) => el('i', { class: i < o.fase_actual ? 'hecha' : i === o.fase_actual ? 'actual' : '', title: f })))]),
+          el('span', { class: 'chip ' + (o.estado === 'terminada' ? 'ok' : o.proxima_fecha && diasHasta(o.proxima_fecha) < 0 ? 'mal' : ''), text: o.estado === 'terminada' ? 'Listo' : `${o.fases[o.fase_actual]} (${o.fase_actual + 1}/${n})` })]);
+      }));
+      if (!data.length) lista.append(vacio(ver === 'abierta' ? 'Nada en curso.' : 'Aún no hay servicios terminados.'));
+    }
+    c.replaceChildren(puedeEscribir() ? boton('Nuevo servicio', () => hojaNuevaOrden(recargar)) : null, filtros, lista);
+    cargar();
+  }
+  function hojaNuevaOrden(listo) {
+    const titulo = el('input', { placeholder: 'Ej. Pastel de 3 pisos / Fumigación casa' }), cli = selCliente(), nombre = el('input', { placeholder: 'Si no está en tus clientes' });
+    const fases = el('input', { value: E.negocio.ajustes?.servicios?.fases || 'Recibido, En proceso, Listo, Entregado' });
+    const fecha = el('input', { type: 'date', value: masDias(3) }), precio = num({ min: '0' }), nota = el('input', { placeholder: 'Opcional' }), e = err();
+    const b = el('button', { class: 'btn acento ancho', text: 'Crear' });
+    b.addEventListener('click', async () => {
+      if (titulo.value.trim().length < 2) return mostrar(e, { message: 'Escribe qué es el servicio.' });
+      const lista = fases.value.split(',').map((f) => f.trim()).filter(Boolean);
+      if (lista.length < 2) return mostrar(e, { message: 'Pon al menos 2 fases separadas por coma.' });
+      b.disabled = true;
+      const { data, error } = await sb.rpc('crear_orden', { p_titulo: titulo.value.trim(), p_cliente: cli.value || null, p_cliente_nombre: nombre.value.trim() || null, p_fases: lista, p_fecha: fecha.value || null, p_precio: precio.value ? Number(precio.value) : null, p_nota: nota.value.trim() || null });
+      b.disabled = false; if (error) return mostrar(e, error);
+      cerrar(); aviso(`Servicio #${data} creado`); listo();
+    });
+    const cerrar = hoja('Nuevo servicio', [campo('Qué es', titulo), el('div', { class: 'fila2' }, [campo('Cliente', cli), campo('O escribe el nombre', nombre)]), campo('Fases (separadas por coma)', fases), el('div', { class: 'fila2' }, [campo('Próxima fecha', fecha), campo('Precio', precio)]), campo('Nota', nota), e, b]);
+  }
+  function hojaOrden(o, listo) {
+    const cliente = E.clientes.find((y) => y.id === o.cliente_id), wa = telWa(cliente?.telefono), ultima = o.fase_actual >= o.fases.length - 1;
+    const mover = async (paso) => {
+      const nueva = Math.max(0, Math.min(o.fases.length - 1, o.fase_actual + paso));
+      const cambios = { fase_actual: nueva, estado: paso > 0 && ultima ? 'terminada' : 'abierta', actualizado_en: new Date().toISOString() };
+      const { error } = await sb.from('ordenes_servicio').update(cambios).eq('id', o.id);
+      if (error) return aviso(mensajeError(error));
+      cerrar(); aviso(cambios.estado === 'terminada' ? 'Servicio terminado' : `Ahora: ${o.fases[nueva]}`); listo();
+      if (wa && paso > 0) aviso(`Avísale a ${cliente.nombre} desde el botón de WhatsApp`);
+    };
+    const msj = `Hola ${cliente?.nombre || ''}, tu ${o.titulo} (#${o.folio}) está: ${o.fases[o.fase_actual]}. ${E.negocio.nombre}`;
+    const cerrar = hoja(`#${o.folio} · ${o.titulo}`, [
+      el('div', { class: 'lista' }, o.fases.map((f, i) => el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: f })]), el('span', { class: 'chip ' + (i < o.fase_actual || o.estado === 'terminada' ? 'ok' : i === o.fase_actual ? 'alerta' : ''), text: i < o.fase_actual || o.estado === 'terminada' ? 'Hecho' : i === o.fase_actual ? 'Ahora' : 'Pendiente' })]))),
+      o.precio ? el('p', { class: 'ayuda', text: `Precio: ${q(o.precio)}` }) : null, o.nota ? el('p', { class: 'ayuda', text: o.nota }) : null,
+      puedeEscribir() && o.estado === 'abierta' ? el('button', { class: 'btn acento ancho', on: () => mover(1), text: ultima ? 'Marcar como terminado' : `Pasar a: ${o.fases[o.fase_actual + 1]}` }) : null,
+      puedeEscribir() && o.estado === 'abierta' && o.fase_actual > 0 ? el('button', { class: 'btn sec ancho', on: () => mover(-1), text: 'Regresar una fase' }) : null,
+      E.modulos.includes('evidencias') ? el('button', { class: 'btn sec ancho', on: () => { cerrar(); subirEvidencia({ ref_tipo: 'servicio', ref_id: o.id, titulo: `#${o.folio} ${o.titulo}` }, () => {}); }, text: 'Agregar foto' }) : null,
+      wa ? el('a', { class: 'btn sec ancho', href: `https://wa.me/${wa}?text=${encodeURIComponent(msj)}`, target: '_blank', rel: 'noopener', text: 'Avisar por WhatsApp' }) : null]);
+  }
+
+  // ===================== CRM: seguimientos =====================
+  async function pCrm(c) {
+    enCarga(c);
+    try { await cargarClientes(); } catch (e) { return falla(c, e); }
+    const { data, error } = await sb.from('seguimientos').select('id,cliente_id,nota,proximo,hecho,creado_en').eq('hecho', false).order('proximo', { ascending: true, nullsFirst: false }).limit(300);
+    if (error) return falla(c, error);
+    const recargar = () => pCrm(c.replaceChildren() || c);
+    const hoy = data.filter((s) => s.proximo && diasHasta(s.proximo) <= 0).length;
+    c.replaceChildren(puedeEscribir() ? boton('Nuevo seguimiento', () => hojaSeguimiento(recargar)) : null,
+      el('section', { class: 'cifras' }, [cifra('Para hoy o atrasados', String(hoy)), cifra('Pendientes', String(data.length))]),
+      el('div', { class: 'lista' }, data.length ? data.map((s) => {
+        const x = E.clientes.find((y) => y.id === s.cliente_id), wa = telWa(x?.telefono), d = s.proximo ? diasHasta(s.proximo) : null;
+        return el('div', { class: 'renglon' }, [
+          el('div', { class: 'info' }, [el('strong', { text: x?.nombre || 'Sin cliente' }), el('span', { text: s.nota })]),
+          s.proximo ? el('span', { class: 'chip ' + (d < 0 ? 'mal' : d === 0 ? 'alerta' : ''), text: d === 0 ? 'Hoy' : d < 0 ? `Atrasado ${-d} d` : dia(s.proximo) }) : null,
+          wa ? el('a', { class: 'btn sec', style: 'height:40px', href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener', 'aria-label': 'WhatsApp' }, icono('whatsapp', 18)) : null,
+          puedeEscribir() ? el('button', { class: 'btn sec', style: 'height:40px', text: 'Hecho', on: async () => { const { error: e } = await sb.from('seguimientos').update({ hecho: true }).eq('id', s.id); if (e) return aviso(mensajeError(e)); aviso('Listo'); recargar(); } }) : null]);
+      }) : vacio('Sin pendientes. Anota a quién llamar y cuándo.')));
+  }
+  function hojaSeguimiento(listo) {
+    const cli = selCliente(), nota = el('input', { placeholder: 'Ej. Ofrecer pedido de fin de año' }), proximo = el('input', { type: 'date', value: masDias(1) }), e = err();
+    const b = el('button', { class: 'btn acento ancho', text: 'Guardar' });
+    b.addEventListener('click', async () => {
+      if (nota.value.trim().length < 2) return mostrar(e, { message: 'Escribe qué hay que hacer.' });
+      const { error } = await sb.from('seguimientos').insert({ cliente_id: cli.value || null, nota: nota.value.trim(), proximo: proximo.value || null });
+      if (error) return mostrar(e, error);
+      cerrar(); aviso('Seguimiento guardado'); listo();
+    });
+    const cerrar = hoja('Nuevo seguimiento', [campo('Cliente', cli), campo('Qué hay que hacer', nota), campo('Cuándo', proximo), e, b]);
+  }
+
+  // ===================== Evidencias =====================
+  async function comprimir(archivo) {
+    const img = await createImageBitmap(archivo);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return await new Promise((r) => cv.toBlob(r, 'image/webp', 0.8)) || await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.8));
+  }
+  function subirEvidencia(ref, listo) {
+    const foto = el('input', { type: 'file', accept: 'image/*', capture: 'environment' }), titulo = el('input', { value: ref.titulo || '', placeholder: 'Ej. Entrega a Doña Rosa' }), e = err();
+    const b = el('button', { class: 'btn acento ancho', text: 'Subir foto' });
+    b.addEventListener('click', async () => {
+      const f = foto.files[0]; if (!f) return mostrar(e, { message: 'Toma o elige una foto.' });
+      b.disabled = true; b.textContent = 'Subiendo…';
+      try {
+        const blob = await comprimir(f), id = crypto.randomUUID(), ruta = `${E.negocio.id}/evidencias/${id}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+        const up = await sb.storage.from('negocios').upload(ruta, blob, { contentType: blob.type });
+        if (up.error) throw up.error;
+        const { error } = await sb.from('evidencias').insert({ id, ruta, titulo: titulo.value.trim() || null, ref_tipo: ref.ref_tipo || null, ref_id: ref.ref_id || null });
+        if (error) throw error;
+        cerrar(); aviso('Foto guardada'); listo();
+      } catch (x) { mostrar(e, x); } finally { b.disabled = false; b.textContent = 'Subir foto'; }
+    });
+    const cerrar = hoja('Agregar foto', [campo('Foto', foto), campo('Descripción', titulo), e, b]);
+  }
+  async function pEvidencias(c) {
+    enCarga(c);
+    const { data, error } = await sb.from('evidencias').select('id,ruta,titulo,ref_tipo,creado_en').order('creado_en', { ascending: false }).limit(60);
+    if (error) return falla(c, error);
+    const recargar = () => pEvidencias(c.replaceChildren() || c);
+    const galeria = el('div', { class: 'galeria' });
+    c.replaceChildren(puedeEscribir() ? boton('Agregar foto', () => subirEvidencia({}, recargar)) : null, data.length ? galeria : vacio('Sin fotos todavía. Úsalas como prueba de entregas o trabajos.'));
+    if (!data.length) return;
+    const { data: urls } = await sb.storage.from('negocios').createSignedUrls(data.map((d) => d.ruta), 3600);
+    const url = Object.fromEntries((urls || []).map((u) => [u.path, u.signedUrl]));
+    galeria.append(...data.map((d) => el('a', { href: url[d.ruta] || '#', target: '_blank', rel: 'noopener', class: 'foto' }, [
+      el('img', { src: url[d.ruta] || '', alt: d.titulo || 'Evidencia', loading: 'lazy' }), el('span', { text: `${d.titulo || 'Sin título'} · ${dia(d.creado_en)}` })])));
+  }
+
+  // ===================== Catálogo =====================
+  function pCatalogo(c) {
+    const enlace = `https://app.knovagt.com/catalogo/?n=${E.negocio.slug}`;
+    const texto = `Mira nuestro catálogo de ${E.negocio.nombre}: ${enlace}`;
+    c.append(el('section', { class: 'panel' }, [
+      el('h2', { text: 'Tu catálogo en línea' }),
+      el('p', { class: 'ayuda', text: 'Muestra tus productos con precio y un botón para pedir por WhatsApp. Se actualiza solo con tu inventario.' }),
+      el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: enlace })])]),
+      el('div', { class: 'fila2' }, [
+        el('button', { class: 'btn sec', text: 'Copiar enlace', on: async () => { try { await navigator.clipboard.writeText(enlace); aviso('Enlace copiado'); } catch { aviso(enlace); } } }),
+        el('a', { class: 'btn sec', href: enlace, target: '_blank', rel: 'noopener', text: 'Verlo' })]),
+      el('a', { class: 'btn acento ancho', href: `https://wa.me/?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener', text: 'Compartir por WhatsApp' }),
+      E.negocio.telefono ? null : el('p', { class: 'ayuda', text: 'Para que te pidan por WhatsApp, pídenos que agreguemos tu número a tu app.' })
+    ]));
+  }
+
+  // ===================== Asistente (versión básica, sin IA todavía) =====================
+  function pAsistente(c) {
+    const chat = el('div', { class: 'chat' });
+    const inp = el('input', { placeholder: 'Ej. ¿Cuánto vendí hoy?', 'aria-label': 'Pregunta' });
+    const decir = (quien, t) => { chat.append(el('p', { class: 'msj ' + quien, text: t })); chat.scrollTop = chat.scrollHeight; };
+    const sugerencias = ['¿Cuánto vendí hoy?', '¿Qué se está acabando?', '¿Qué es lo más vendido?', '¿Cuánto vendí esta semana?', '¿Cuántos clientes tengo?'];
+    async function responder(p) {
+      const t = p.toLowerCase();
+      try {
+        if (/vend.*(hoy)|hoy.*vend/.test(t) || /semana|mes/.test(t) && /vend/.test(t)) {
+          const dias = /mes/.test(t) ? 30 : /semana/.test(t) ? 7 : 1;
+          const d = new Date(); d.setDate(d.getDate() - (dias - 1));
+          const { data } = await sb.from('v_ventas_por_dia').select('ventas,total').gte('dia', d.toLocaleDateString('en-CA', { timeZone: 'America/Guatemala' }));
+          const tot = (data || []).reduce((s, r) => s + Number(r.total), 0), n = (data || []).reduce((s, r) => s + Number(r.ventas), 0);
+          return `${dias === 1 ? 'Hoy' : dias === 7 ? 'En los últimos 7 días' : 'En los últimos 30 días'} llevas ${q(tot)} en ${n} venta(s).`;
+        }
+        if (/acab|agot|poco|falta|bajo/.test(t)) {
+          await cargarProductos();
+          const b = E.productos.filter((x) => (E.stock[x.id] || 0) <= Number(x.stock_minimo || 0));
+          return b.length ? `Se están acabando: ${b.slice(0, 8).map((x) => `${x.nombre} (${fmtCant(E.stock[x.id])})`).join(', ')}.` : 'Nada se está acabando. Todo en orden.';
+        }
+        if (/m[aá]s vendid|top|mejor/.test(t)) {
+          const { data } = await sb.from('v_productos_top').select('descripcion,cantidad,total').order('total', { ascending: false }).limit(5);
+          return data?.length ? 'Lo más vendido: ' + data.map((r, i) => `${i + 1}. ${r.descripcion} (${q(r.total)})`).join(', ') + '.' : 'Aún no hay ventas para saberlo.';
+        }
+        if (/client/.test(t)) { await cargarClientes(); return `Tienes ${E.clientes.length} cliente(s) registrados.`; }
+        if (/cu[aá]nto (hay|tengo|queda)|existenc|stock/.test(t)) {
+          await cargarProductos();
+          const p = E.productos.find((x) => t.includes(x.nombre.toLowerCase().split(' ')[0]));
+          return p ? `De ${p.nombre} hay ${fmtCant(E.stock[p.id])}.` : 'Dime el nombre del producto. Ej. "¿Cuánto hay de harina?"';
+        }
+        if (/precio|cu[aá]nto cuesta|a c[oó]mo/.test(t)) {
+          await cargarProductos();
+          const p = E.productos.find((x) => t.includes(x.nombre.toLowerCase().split(' ')[0]));
+          return p ? `${p.nombre} cuesta ${q(p.precio)}.` : 'Dime el producto. Ej. "¿A cómo está el pan?"';
+        }
+      } catch (e) { return mensajeError(e); }
+      return 'Todavía no entiendo esa pregunta. Por ahora sé de ventas, lo que se acaba, lo más vendido, existencias, precios y clientes.';
+    }
+    const enviar = async (p) => { if (!p.trim()) return; decir('yo', p); inp.value = ''; decir('ella', '…'); const r = await responder(p); chat.lastChild.textContent = r; };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') enviar(inp.value); });
+    c.append(el('p', { class: 'ayuda', text: 'Versión básica: responde con tus datos sin usar IA. Cuando activemos la IA podrá contestar cualquier pregunta.' }),
+      chat, el('div', { class: 'atajos' }, sugerencias.map((s) => el('button', { on: () => enviar(s), text: s }))),
+      el('div', { class: 'barra-acciones' }, [el('label', { class: 'caja-busca' }, [inp]), el('button', { class: 'btn', on: () => enviar(inp.value), text: 'Preguntar' })]));
+    decir('ella', `Hola, soy el asistente de ${E.negocio.nombre}. ¿Qué quieres saber?`);
+  }
+
+  // ===================== Avisos por WhatsApp =====================
+  async function pWhatsapp(c) {
+    enCarga(c);
+    try { await cargarClientes(); } catch (e) { return falla(c, e); }
+    const plantillas = E.negocio.ajustes?.whatsapp?.plantillas || {
+      listo: 'Hola {nombre}, tu pedido está listo. Te esperamos en {negocio}.',
+      cobro: 'Hola {nombre}, te recordamos tu saldo pendiente con {negocio}. ¡Gracias!',
+      promo: 'Hola {nombre}, esta semana tenemos promoción en {negocio}. ¡Te esperamos!'
+    };
+    let usar = 'listo';
+    const area = el('textarea', { rows: '3', style: 'width:100%' });
+    const pintarPlantilla = () => { area.value = plantillas[usar]; };
+    const tabs = el('div', { class: 'filtros' });
+    const pintarTabs = () => tabs.replaceChildren(...[['listo', 'Pedido listo'], ['cobro', 'Recordar pago'], ['promo', 'Promoción']].map(([k, t]) => el('button', { 'aria-pressed': String(usar === k), on: () => { plantillas[usar] = area.value; usar = k; pintarTabs(); pintarPlantilla(); }, text: t })));
+    const lista = el('div', { class: 'lista' });
+    const pintar = () => {
+      const xs = filtrar(E.clientes.filter((x) => telWa(x.telefono)), E.busca, ['nombre', 'telefono']);
+      lista.replaceChildren(...xs.map((x) => el('a', { class: 'renglon', target: '_blank', rel: 'noopener', href: '#', on: (ev) => {
+        ev.currentTarget.href = `https://wa.me/${telWa(x.telefono)}?text=${encodeURIComponent(area.value.replaceAll('{nombre}', x.nombre.split(' ')[0]).replaceAll('{negocio}', E.negocio.nombre))}`;
+      } }, [el('div', { class: 'info' }, [el('strong', { text: x.nombre }), el('span', { text: x.telefono })]), icono('whatsapp', 20)])));
+      if (!xs.length) lista.append(vacio('Ningún cliente tiene teléfono todavía.'));
+    };
+    const { caja } = cajaBusca('Buscar cliente', pintar);
+    c.replaceChildren(
+      el('p', { class: 'ayuda', text: 'Toca un cliente y se abre WhatsApp con el mensaje listo. Los avisos automáticos (sin tocar nada) se activan cuando conectemos WhatsApp Business de tu negocio.' }),
+      tabs, area, E.rol === 'dueno' ? el('button', { class: 'btn sec ancho', text: 'Guardar mensajes', on: async () => { plantillas[usar] = area.value; const e = await guardarAjustes({ whatsapp: { ...(E.negocio.ajustes?.whatsapp || {}), plantillas } }); aviso(e ? mensajeError(e) : 'Mensajes guardados'); } }) : null,
+      el('div', { class: 'barra-acciones' }, [caja]), lista);
+    pintarTabs(); pintarPlantilla(); pintar();
+  }
+
+  // ===================== Factura electrónica (FEL) =====================
+  async function pFel(c) {
+    enCarga(c);
+    const fel = E.negocio.ajustes?.fel || {};
+    const { data } = await sb.from('ventas').select('fel_estado').gte('creado_en', new Date(Date.now() - 30 * 864e5).toISOString()).limit(5000);
+    const cuenta = {}; (data || []).forEach((v) => { cuenta[v.fel_estado] = (cuenta[v.fel_estado] || 0) + 1; });
+    const nit = el('input', { value: fel.nit || '', placeholder: 'NIT del negocio' }), nombre = el('input', { value: fel.nombre || '', placeholder: 'Nombre comercial ante la SAT' });
+    const cert = el('select', {}, ['', 'INFILE', 'Digifact', 'G4S', 'Megaprint', 'Otro'].map((x) => el('option', { value: x, text: x || 'Elige tu certificador', selected: x === fel.certificador })));
+    const listo = fel.activo === true;
+    c.replaceChildren(
+      el('section', { class: 'panel' }, [el('h2', { text: listo ? 'FEL activa' : 'FEL en preparación' }),
+        el('p', { class: 'ayuda', text: listo ? 'Tus ventas se certifican ante la SAT al cobrar.' : 'Para facturar necesitas contrato con un certificador autorizado por la SAT. Llena tus datos y nosotros lo conectamos. Mientras tanto tus ventas se guardan con NIT para facturarlas después.' })]),
+      el('section', { class: 'cifras' }, [cifra('Ventas 30 días', String((data || []).length)), cifra('Certificadas', String(cuenta.certificada || 0)), cifra('Por certificar', String(cuenta.pendiente || 0)), cifra('Con error', String(cuenta.error || 0))]),
+      el('div', { class: 'fila2' }, [campo('NIT', nit), campo('Nombre comercial', nombre)]), campo('Certificador', cert),
+      E.rol === 'dueno' ? el('button', { class: 'btn acento ancho', text: 'Guardar y pedir activación', on: async () => {
+        const e = await guardarAjustes({ fel: { ...fel, nit: nit.value.trim(), nombre: nombre.value.trim(), certificador: cert.value } });
+        if (e) return aviso(mensajeError(e));
+        await sb.rpc('solicitar', { p_tipo: 'otro', p_referencia: 'fel', p_detalle: `Activar FEL · NIT ${nit.value.trim()} · ${cert.value}` });
+        aviso('Guardado. Te escribimos para activarla.');
+      } }) : null,
+      PAGO?.whatsapp ? el('a', { class: 'btn sec ancho', href: `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent('Hola, quiero activar la factura electrónica en ' + E.negocio.slug)}`, target: '_blank', rel: 'noopener', text: 'Hablar con KNOVA' }) : null);
+  }
+
+  const C = 'Compras y producción', V = 'Clientes y ventas', X = 'Conexiones';
+  return {
+    proveedores:  { nombre: 'Compras',        icono: 'proveedores',  desc: 'Proveedores y lo que compras', modulo: 'proveedores', extra: true, grupo: C, pintar: pProveedores },
+    recetas:      { nombre: 'Recetas',        icono: 'recetas',      desc: 'Producción y costo real', modulo: 'recetas',          extra: true, grupo: C, pintar: pRecetas },
+    lotes:        { nombre: 'Lotes',          icono: 'lotes',        desc: 'Lo que está por vencer', modulo: 'lotes',             extra: true, grupo: C, pintar: pLotes },
+    cotizaciones: { nombre: 'Cotizaciones',   icono: 'cotizaciones', desc: 'Precios en PDF o WhatsApp', modulo: 'cotizaciones',   extra: true, grupo: V, pintar: pCotizaciones },
+    lealtad:      { nombre: 'Puntos',         icono: 'lealtad',      desc: 'Tus clientes juntan puntos', modulo: 'lealtad',       extra: true, grupo: V, pintar: pLealtad },
+    servicios:    { nombre: 'Servicios',      icono: 'servicios',    desc: 'Pedidos y trabajos por fases', modulo: 'servicios',   extra: true, grupo: V, pintar: pServicios },
+    crm:          { nombre: 'Seguimientos',   icono: 'crm',          desc: 'A quién llamar y cuándo', modulo: 'crm',              extra: true, grupo: V, pintar: pCrm },
+    evidencias:   { nombre: 'Fotos',          icono: 'evidencias',   desc: 'Pruebas de entregas y trabajos', modulo: 'evidencias', extra: true, grupo: V, pintar: pEvidencias },
+    catalogo:     { nombre: 'Catálogo',       icono: 'catalogo',     desc: 'Tus productos en un enlace', modulo: 'catalogo',      extra: true, grupo: X, pintar: pCatalogo },
+    asistente:    { nombre: 'Asistente',      icono: 'asistente',    desc: 'Pregúntale a tu app', modulo: 'asistente',            extra: true, grupo: X, pintar: pAsistente },
+    whatsapp:     { nombre: 'WhatsApp',       icono: 'whatsapp',     desc: 'Avisos a tus clientes', modulo: 'whatsapp',           extra: true, grupo: X, pintar: pWhatsapp },
+    fel:          { nombre: 'Factura (FEL)',  icono: 'fel',          desc: 'Factura electrónica SAT', modulo: 'fel',              extra: true, grupo: X, pintar: pFel }
+  };
+}
