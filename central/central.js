@@ -136,7 +136,7 @@ function vClientes(c) {
     const t = S.busca.trim().toLowerCase();
     const ns = S.negocios.filter((n) => (S.filtro === 'todos' || n.estado === S.filtro) && (!t || [n.nombre, n.slug, n.correo_dueno, n.telefono].some((x) => String(x || '').toLowerCase().includes(t))));
     lista.replaceChildren(...ns.map((n) => el('button', { class: 'renglon', on: () => hojaNegocio(n) }, [
-      el('div', { class: 'info' }, [el('strong', { text: n.nombre + (n.es_demo ? ' · demo' : '') }), el('span', { text: `${n.correo_dueno} · ${S.planes[n.plan_id]?.nombre || n.plan_id} · próximo cobro ${fecha(n.proximo_cobro)}` })]),
+      el('div', { class: 'info' }, [el('strong', { text: n.nombre + (n.es_demo ? ' · demo' : '') }), el('span', { text: `${n.slug} · ${n.correo_dueno} · ${S.planes[n.plan_id]?.nombre || n.plan_id} · próximo cobro ${fecha(n.proximo_cobro)}` })]),
       el('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px' }, [chip(n.estado), el('span', { class: 'num', text: q(S.mensual[n.id]?.mensualidad) + '/mes' })])])));
     if (!ns.length) lista.append(el('div', { class: 'vacio', text: S.negocios.length ? 'Nadie coincide con ese filtro.' : 'Todavía no hay clientes. Mándales app.knovagt.com/arma' }));
   };
