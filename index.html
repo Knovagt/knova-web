@@ -8,6 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="app/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div id="raiz" class="raiz" aria-live="polite">
@@ -18,5 +21,6 @@
 <script src="js/orbe.js"></script>
 <script>KnovaOrbe.montarTodos(document);</script>
 <script type="module" src="app/app.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>
