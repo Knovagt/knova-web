@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arma tu app · KNOVA</title>
+<meta name="description" content="Escoge tu logo, tus colores, tu menú y tus módulos. Tu app de inventario y ventas, lista en minutos.">
+<meta name="theme-color" content="#0B1F3A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="arma.css">
+</head>
+<body>
+<div class="pagina">
+  <header class="cabeza">
+    <div class="marca">
+      <svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="#C9A227" stroke-width="1.4" aria-hidden="true"><path d="M2 15V1h5a4 4 0 0 1 0 8H2M7 9l5 6"/></svg>
+      <strong>KNOVA</strong>
+      <span id="contador-paso" class="paso-num">Paso 1 de 7</span>
+    </div>
+    <div class="barra" id="barra" aria-hidden="true"></div>
+    <h1 id="titulo">Cuéntanos de tu negocio</h1>
+  </header>
+
+  <div class="cuerpo">
+    <aside class="vista" id="vista" aria-label="Vista previa de tu app">
+      <div class="telefono" id="telefono">
+        <div class="t-cabeza" id="t-cabeza"><span class="t-logo" id="t-logo"></span><span class="t-nombre" id="t-nombre">Mi negocio</span></div>
+        <div class="t-cuerpo" id="t-cuerpo"></div>
+      </div>
+      <p class="vista-nota">Así se va viendo tu app</p>
+    </aside>
+
+    <main class="pasos" id="pasos">
+      <!-- 1 · Negocio -->
+      <section class="paso" data-paso="0">
+        <label class="campo">Nombre de tu negocio
+          <input id="nombre" autocomplete="organization" placeholder="Ej. Panadería Ana" maxlength="60">
+        </label>
+        <span class="etiqueta">¿A qué se dedica?</span>
+        <div class="rejilla dos" id="rubros"></div>
+        <p class="ayuda">Con esto te recomendamos los módulos que mejor le van a tu negocio.</p>
+      </section>
+
+      <!-- 2 · Logo -->
+      <section class="paso" data-paso="1" hidden>
+        <label class="subir" id="subir">
+          <input type="file" id="archivo-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+          <span id="subir-vacio" class="subir-vacio">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5F6470" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+            <strong>Sube tu logo</strong>
+            <span>PNG o JPG, de preferencia cuadrado</span>
+          </span>
+          <span id="subir-lleno" class="subir-lleno" hidden>
+            <img id="logo-img" alt="Tu logo">
+            <span><strong>Logo listo</strong><span>Toca para cambiarlo</span></span>
+          </span>
+        </label>
+        <button type="button" class="opcion" id="usar-iniciales">No tengo logo: usar mis iniciales</button>
+        <a class="enlace" href="https://wa.me/?text=Hola%2C%20quiero%20que%20me%20dise%C3%B1en%20un%20logo" target="_blank" rel="noopener">¿Quieres un logo profesional? Te lo diseñamos aparte</a>
+      </section>
+
+      <!-- 3 · Colores -->
+      <section class="paso" data-paso="2" hidden>
+        <div id="filas-color"></div>
+        <span class="etiqueta">Imagen de fondo</span>
+        <div class="rejilla tres" id="fondos-img"></div>
+      </section>
+
+      <!-- 4 · Menú -->
+      <section class="paso" data-paso="3" hidden>
+        <div id="estilos" class="lista"></div>
+        <div id="pos-clasico" hidden>
+          <span class="etiqueta">¿Dónde va el menú?</span>
+          <div class="rejilla tres" id="posiciones"></div>
+        </div>
+      </section>
+
+      <!-- 5 · Efectos -->
+      <section class="paso" data-paso="4" hidden>
+        <div id="efectos" class="lista"></div>
+        <div id="interruptores" class="lista"></div>
+        <button type="button" class="opcion" id="probar-efecto">Probar: “¡Venta cerrada!”</button>
+      </section>
+
+      <!-- 6 · Módulos -->
+      <section class="paso" data-paso="5" hidden>
+        <span class="etiqueta">TU PLAN</span>
+        <div class="rejilla dos" id="planes"></div>
+        <span class="etiqueta">INCLUIDOS</span>
+        <div class="chips" id="incluidos"></div>
+        <span class="etiqueta">AGREGA SOLO LO QUE NECESITES</span>
+        <div class="lista" id="extras"></div>
+      </section>
+
+      <!-- 7 · Activar -->
+      <section class="paso" data-paso="6" hidden>
+        <div id="fase-resumen">
+          <div class="caja" id="resumen"></div>
+          <div class="caja totales" id="totales"></div>
+          <label class="campo">Tu correo
+            <input id="correo" type="email" autocomplete="email" inputmode="email" placeholder="tu@correo.com">
+          </label>
+          <label class="campo">WhatsApp (opcional)
+            <input id="telefono-wa" type="tel" autocomplete="tel" inputmode="tel" placeholder="5555 5555" maxlength="20">
+          </label>
+          <p class="ayuda">Te mandamos un enlace a tu correo para entrar. No necesitas contraseña.</p>
+        </div>
+        <div id="fase-correo" class="centro" hidden>
+          <canvas data-orbe="listening" data-tinta="#0B1F3A" data-fondo="#F6F5F2" style="width:96px;height:96px" aria-hidden="true"></canvas>
+          <strong class="grande">Revisa tu correo</strong>
+          <p class="ayuda" id="texto-correo"></p>
+          <p class="ayuda">Abre el enlace en este mismo teléfono o computadora. Tu diseño queda guardado aquí.</p>
+        </div>
+        <div id="fase-creando" class="centro" hidden>
+          <canvas data-orbe="shaping" data-tinta="#0B1F3A" data-fondo="#F6F5F2" style="width:96px;height:96px" aria-hidden="true"></canvas>
+          <strong class="grande">Armando tu app…</strong>
+        </div>
+        <div id="fase-lista" class="centro" hidden>
+          <div class="check"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+          <strong class="grande" id="lista-titulo"></strong>
+          <span class="ayuda">Tu app vive en:</span>
+          <span class="direccion" id="lista-direccion"></span>
+          <div class="caja totales" id="lista-totales"></div>
+          <div class="lista" id="pago" style="width:100%;text-align:left"></div>
+          <p class="ayuda" id="lista-pago"></p>
+        </div>
+      </section>
+      <p class="error" id="error" role="alert" hidden></p>
+    </main>
+  </div>
+
+  <footer class="pie">
+    <button type="button" class="btn-sec" id="atras" hidden>Atrás</button>
+    <button type="button" class="btn-pri" id="siguiente">Siguiente</button>
+  </footer>
+</div>
+<div id="confeti" aria-hidden="true"></div>
+<script src="../js/orbe.js"></script>
+<script type="module" src="arma.js"></script>
+</body>
+</html>
