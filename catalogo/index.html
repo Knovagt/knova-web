@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catálogo</title>
+<meta name="theme-color" content="#0B1F3A">
+<style>
+  :root{--boton:#0B1F3A;--acento:#C9A227;--fondo:#F6F5F2;--tinta:#15171C;--suave:#5F6470;--borde:#E4E2DC}
+  *{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--fondo);color:var(--tinta)}
+  header{background:var(--boton);color:#fff;padding:28px 20px 22px;text-align:center}
+  header img{width:72px;height:72px;border-radius:18px;object-fit:contain;background:#fff;margin-bottom:8px}
+  header h1{margin:0;font-size:26px}header p{margin:4px 0 0;opacity:.8}
+  .buscar{max-width:880px;margin:-18px auto 0;padding:0 16px}
+  .buscar input{width:100%;height:50px;border-radius:14px;border:1px solid var(--borde);padding:0 16px;font-size:16px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+  main{max-width:880px;margin:0 auto;padding:16px 16px 100px}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:22px 0 10px}
+  .rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  .prod{background:#fff;border:1px solid var(--borde);border-radius:16px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:110px}
+  .prod strong{font-size:15px}.prod .precio{font-size:18px;font-weight:800;color:var(--boton)}
+  .prod button{border:0;border-radius:10px;background:var(--acento);color:#15171C;font-weight:700;height:38px;font-size:14px}
+  .pedido{position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;margin:0 auto;background:#1F9D55;color:#fff;border-radius:16px;height:56px;display:flex;align-items:center;justify-content:center;font-weight:800;text-decoration:none;box-shadow:0 10px 26px rgba(0,0,0,.2)}
+  .vacio{text-align:center;color:var(--suave);padding:40px 0}
+  footer{text-align:center;font-size:12px;color:var(--suave);padding:20px}
+  footer a{color:inherit}
+</style>
+</head>
+<body>
+<header id="cab"><h1>Catálogo</h1><p>Cargando…</p></header>
+<div class="buscar"><input id="q" type="search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
+<main id="lista"></main>
+<a id="pedido" class="pedido" hidden target="_blank" rel="noopener"></a>
+<footer>Hecho con <a href="https://knovagt.com" target="_blank" rel="noopener">KNOVA</a></footer>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
+import { SUPABASE_URL, SUPABASE_KEY } from '../js/config.js';
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const slug = new URLSearchParams(location.search).get('n');
+const $ = (id) => document.getElementById(id);
+const q = (n) => 'Q' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const el = (t, a = {}, h = []) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (k === 'text') e.textContent = v; else if (k === 'on') e.addEventListener('click', v); else e.setAttribute(k, v); } [].concat(h).forEach((x) => x && e.append(x)); return e; };
+const pedido = {};
+let prods = [], neg = null;
+function pintarPedido() {
+  const items = Object.entries(pedido).filter(([, n]) => n > 0);
+  const tel = String(neg?.whatsapp || '').replace(/\D/g, '');
+  if (!items.length || !tel) { $('pedido').hidden = true; return; }
+  const total = items.reduce((t, [nombre, n]) => t + n * Number(prods.find((p) => p.nombre === nombre)?.precio || 0), 0);
+  const texto = `Hola ${neg.negocio}, quiero pedir:\n` + items.map(([nombre, n]) => `• ${n} × ${nombre}`).join('\n') + `\nTotal aprox.: ${q(total)}`;
+  $('pedido').href = `https://wa.me/${tel.length === 8 ? '502' + tel : tel}?text=${encodeURIComponent(texto)}`;
+  $('pedido').textContent = `Pedir por WhatsApp · ${q(total)}`; $('pedido').hidden = false;
+}
+function pintar() {
+  const t = $('q').value.trim().toLowerCase();
+  const xs = prods.filter((p) => !t || p.nombre.toLowerCase().includes(t));
+  const grupos = {};
+  xs.forEach((p) => (grupos[p.categoria || 'Productos'] ||= []).push(p));
+  $('lista').replaceChildren(...Object.entries(grupos).flatMap(([g, ps]) => [el('h2', { text: g }), el('div', { class: 'rejilla' }, ps.map((p) =>
+    el('div', { class: 'prod' }, [el('strong', { text: p.nombre }), el('span', { class: 'precio', text: q(p.precio) }),
+      neg?.whatsapp ? el('button', { text: pedido[p.nombre] ? `En tu pedido: ${pedido[p.nombre]} · +1` : 'Agregar', on: () => { pedido[p.nombre] = (pedido[p.nombre] || 0) + 1; pintar(); pintarPedido(); } }) : null])))]));
+  if (!xs.length) $('lista').append(el('div', { class: 'vacio', text: prods.length ? 'Nada coincide.' : 'Este catálogo no está disponible.' }));
+}
+const { data, error } = slug ? await sb.rpc('catalogo_publico', { p_slug: slug }) : { data: [] };
+prods = data || [];
+neg = prods[0] ? { negocio: prods[0].negocio, tema: prods[0].tema || {}, whatsapp: prods[0].whatsapp } : null;
+if (neg) {
+  const t = neg.tema, r = document.documentElement.style;
+  if (t.boton) r.setProperty('--boton', t.boton); if (t.acento) r.setProperty('--acento', t.acento); if (t.fondo) r.setProperty('--fondo', t.fondo);
+  document.querySelector('meta[name=theme-color]').content = t.menu || t.boton || '#0B1F3A';
+  document.title = `${neg.negocio} · Catálogo`;
+  $('cab').replaceChildren(...[t.logo ? el('img', { src: t.logo, alt: '' }) : null, el('h1', { text: neg.negocio }), el('p', { text: neg.whatsapp ? 'Elige lo que quieres y pídelo por WhatsApp' : 'Nuestros productos' })].filter(Boolean));
+} else $('cab').replaceChildren(el('h1', { text: 'Catálogo' }), el('p', { text: error ? 'No pudimos cargarlo. Intenta de nuevo.' : 'Este catálogo no está disponible.' }));
+$('q').addEventListener('input', pintar);
+pintar();
+</script>
+</body>
+</html>
