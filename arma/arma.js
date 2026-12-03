@@ -261,6 +261,20 @@ async function siguiente() {
   set({ enviado: true, enviadoEn: Date.now() });
 }
 
+// Si quien entró ya tiene app, se lo decimos arriba en vez de dejarlo con un borrador viejo
+async function avisarMiApp() {
+  if (new URLSearchParams(location.search).has('nuevo') || document.getElementById('mi-app')) return;
+  const { data } = await sb.rpc('mis_apps');
+  const app = data?.[0];
+  if (!app) return;
+  const txt = app.estado === 'pendiente_pago' ? ' (sigue en construcción, se activa al confirmar tu pago)' : '';
+  const barra = el('div', { id: 'mi-app', role: 'status' }, [
+    el('span', { text: `Ya tienes tu app ${app.nombre}${txt}.` }),
+    el('a', { href: `${APP_URL}/?n=${app.slug}`, text: 'Ir a mi app' }),
+    el('a', { href: '?nuevo', class: 'sec', text: 'Armar otra' })
+  ]);
+  document.body.prepend(barra);
+}
 let creando = false;
 async function crearSiHaySesion() {
   if (creando || s.creado) return;
@@ -272,7 +286,7 @@ async function crearSiHaySesion() {
   const local = s.enviado && s.enviadoEn && entro >= s.enviadoEn - 120000;
   // ¿O armó su app en otro navegador y abrió el enlace aquí? El borrador está en el servidor.
   const { data: remoto } = await sb.rpc('tomar_borrador');
-  if (!local && !remoto) { creando = false; return; }
+  if (!local && !remoto) { creando = false; avisarMiApp(); return; }
   if (!local) s = { ...s, ...remoto, enviado: true, enviadoEn: Date.now() };
   if (s.paso !== 6) set({ paso: 6 });
   ['resumen', 'correo', 'lista'].forEach((f) => { $('fase-' + f).hidden = true; }); $('fase-creando').hidden = false;
@@ -287,7 +301,7 @@ async function crearSiHaySesion() {
     p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref')
   });
   creando = false; $('siguiente').disabled = false;
-  if (e) { set({ enviado: false }); error(e.message || 'No se pudo crear tu app. Escríbenos y te ayudamos.'); return; }
+  if (e) { set({ enviado: false }); error(e.message || 'No se pudo crear tu app. Escríbenos y te ayudamos.'); avisarMiApp(); return; }
   set({ creado: { ...data, nombre: s.nombre.trim() } });
   if (s.confeti && s.efecto !== 'ninguno') confeti();
 }
