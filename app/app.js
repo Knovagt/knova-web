@@ -182,6 +182,7 @@ async function pantallaEntrar() {
   let marca = null;
   if (slug) { const { data } = await sb.rpc('marca_publica', { p_slug: slug }); marca = data?.[0] || null; }
   if (marca) aplicarTema(marca);
+  if (marca?.estado === 'pendiente_pago' && !pantallaEntrar.dueno) return pantallaConstruccion(marca, slug);
   const correo = el('input', { type: 'email', id: 'correo', autocomplete: 'email', inputmode: 'email', placeholder: 'tu@correo.com', required: true });
   const err = el('p', { class: 'error', hidden: true });
   const listo = el('div', { class: 'sola-tarjeta', hidden: true }, [el('strong', { text: 'Revisa tu correo' }), el('p', { class: 'ayuda', text: 'Te mandamos un enlace para entrar. Ábrelo en este mismo teléfono o computadora.' })]);
@@ -211,6 +212,18 @@ function pantallaSinNegocio() {
     el('button', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', on: salir, text: 'Entrar con otro correo' })
   ])));
 }
+// Quien abre el enlace de una app que aún no aprobamos
+function pantallaConstruccion(marca, slug) {
+  raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [
+    logo(marca),
+    el('canvas', { 'data-orbe': 'shaping', 'data-tinta': marca.tema?.acento || '#C9A227', 'data-fondo': marca.tema?.menu || marca.tema?.boton || '#0B1F3A', style: 'width:120px;height:120px;margin:6px auto', 'aria-hidden': 'true' }),
+    el('h1', { text: 'Tu app sigue en construcción' }),
+    el('p', { text: `Estamos terminando la app de ${marca.nombre}. La tendremos lo antes posible y te avisaremos por correo${PAGO.whatsapp ? ' y WhatsApp' : ''} con el enlace para entrar.` }),
+    PAGO.whatsapp ? el('a', { class: 'btn acento ancho', href: `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent('Hola, quiero saber cómo va mi app ' + slug)}`, target: '_blank', rel: 'noopener', text: 'Preguntar por WhatsApp' }) : null,
+    el('button', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', on: () => { pantallaEntrar.dueno = true; pantallaEntrar(); }, text: 'Soy el dueño: entrar' })
+  ])));
+  window.KnovaOrbe?.montarTodos?.(raiz);
+}
 function pantallaPago() {
   const n = E.negocio, t = PAGO.transferencia || {};
   const wa = (txt) => `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent(txt)}`;
@@ -221,8 +234,8 @@ function pantallaPago() {
     PAGO.whatsapp ? el('a', { class: 'btn sec ancho', href: wa(`Hola, ya pagué mi app ${n.slug}. Les mando el comprobante.`), target: '_blank', rel: 'noopener', text: 'Ya pagué: mandar comprobante' }) : null
   ]);
   raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [
-    logo(n), el('h1', { text: `${n.nombre} está casi lista` }),
-    el('p', { text: 'Tu app ya está armada con tus colores y tus módulos. Se activa en cuanto confirmemos tu pago.' }),
+    logo(n), el('h1', { text: 'Tu app sigue en construcción' }),
+    el('p', { text: `${n.nombre} ya está armada con tus colores y tus módulos. La tendremos lista lo antes posible: se activa en cuanto confirmemos tu pago y te avisamos por correo${PAGO.whatsapp ? ' y WhatsApp' : ''}.` }),
     datos,
     el('button', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', on: () => location.reload(), text: 'Ya me confirmaron: revisar' }),
     el('button', { class: 'btn sec ancho', style: 'color:inherit;border:0;opacity:.75', on: salir, text: 'Salir' })
