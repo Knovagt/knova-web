@@ -135,3 +135,6 @@ a.opcion{text-decoration:none;color:inherit;display:flex;align-items:center;just
 a.opcion.alta{align-items:flex-start;justify-content:flex-start}
 #pago .caja strong:first-child{font-size:15px}
 #lista-wa{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#1F6B45;border-color:#BFE3CF;width:100%}#lista-wa[hidden]{display:none}
+#mi-app{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;background:#0B1F3A;color:#fff;padding:12px 16px;font-weight:600;font-size:15px;text-align:center}
+#mi-app a{background:#C9A227;color:#0B1F3A;text-decoration:none;font-weight:800;padding:8px 16px;border-radius:999px}
+#mi-app a.sec{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)}
