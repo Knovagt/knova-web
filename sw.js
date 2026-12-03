@@ -1,8 +1,8 @@
 // KNOVA · trabajador de fondo: guarda la app en el teléfono para que abra y venda sin internet.
 // Los datos (Supabase) nunca se guardan aquí: la app los maneja con su propia cola.
-const VERSION = 'knova-2026-12-03b';
+const VERSION = 'knova-2026-12-03c';
 const BASE = [
-  './', './index.html', './app/app.css', './app/app.js', './js/config.js', './js/orbe.js',
+  './', './index.html', './app/app.css', './app/app.js', './app/modulos1.js', './app/modulos2.js', './js/config.js', './js/orbe.js',
   './manifest.webmanifest', './icono.svg',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'
 ];
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (e) => {
       } catch {
         const guardada = await caches.match(r, { ignoreSearch: true });
         if (guardada) return guardada;
-        const deLaApp = !/\/(central|arma)(\/|$)/.test(url.pathname);   // la Central y Arma no son la app del cliente
+        const deLaApp = !/\/(central|arma|catalogo)(\/|$)/.test(url.pathname);   // la Central y Arma no son la app del cliente
         return (deLaApp && await caches.match('./index.html')) || new Response('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><p style="font:16px system-ui;padding:24px">Sin internet. Esta página necesita conexión.</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
     })());
