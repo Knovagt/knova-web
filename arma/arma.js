@@ -261,9 +261,9 @@ async function siguiente() {
 let creando = false;
 async function crearSiHaySesion() {
   if (creando || s.creado) return;
+  creando = true;   // antes de cualquier espera: el aviso de sesión llega dos veces seguidas
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) return;
-  creando = true;
+  if (!session) { creando = false; return; }
   // ¿Viene del enlace que pidió en este navegador? (no de una sesión vieja)
   const entro = Date.parse(session.user?.last_sign_in_at || 0);
   const local = s.enviado && s.enviadoEn && entro >= s.enviadoEn - 120000;
