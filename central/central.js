@@ -12,7 +12,7 @@ function el(tag, attrs = {}, hijos = []) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
-    if (k === 'on') e.addEventListener('click', v);
+    if (k === 'on') e.addEventListener('click', async (ev) => { if (e.dataset.ocupado) return; e.dataset.ocupado = '1'; try { await v(ev); } finally { delete e.dataset.ocupado; } });
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (k === 'text') e.textContent = v;
     else if (k === 'style') e.style.cssText = v;
@@ -43,7 +43,9 @@ const S = { sesion: null, rol: null, vista: 'clientes', filtro: 'todos', busca: 
 const esSuper = () => S.rol === 'superadmin';
 
 // ---------- Arranque ----------
-async function arrancar() {
+let arrancando = null;
+function arrancar() { return (arrancando ||= arrancarYa().finally(() => { arrancando = null; })); }
+async function arrancarYa() {
   const { data: { session } } = await sb.auth.getSession();
   S.sesion = session;
   if (!session) return pantallaEntrar();
@@ -93,7 +95,7 @@ function pantallaSinPermiso() {
   raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [
     el('h1', { text: 'Sin acceso a la Central' }),
     el('p', { text: `${S.sesion.user.email} no es parte del equipo de KNOVA.` }),
-    el('button', { class: 'btn acento ancho', on: async () => { await sb.auth.signOut(); location.reload(); }, text: 'Entrar con otro correo' })
+    el('button', { class: 'btn acento ancho', on: async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); location.reload(); }, text: 'Entrar con otro correo' })
   ])));
 }
 
@@ -107,7 +109,7 @@ function pintar() {
       el('canvas', { 'data-orbe': 'breathing', 'data-tinta': '#C9A227', 'data-fondo': '#0B1F3A', style: 'width:36px;height:36px', 'aria-hidden': 'true' }),
       el('div', { class: 'titulo' }, [el('strong', { text: 'Central KNOVA' }), el('small', { text: `${S.sesion.user.email} · ${S.rol}` })]),
       el('button', { class: 'icono-btn', 'aria-label': 'Actualizar', title: 'Actualizar', on: async () => { await cargar(); pintar(); aviso('Actualizado'); }, text: '↻' }),
-      el('button', { class: 'icono-btn', 'aria-label': 'Salir', title: 'Salir', on: async () => { await sb.auth.signOut(); location.reload(); }, text: '⎋' })
+      el('button', { class: 'icono-btn', 'aria-label': 'Salir', title: 'Salir', on: async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); location.reload(); }, text: '⎋' })
     ]),
     el('nav', { class: 'pestanas', 'aria-label': 'Secciones' }, vistas.map(([id, t]) => el('button', { 'aria-current': S.vista === id ? 'page' : null, on: () => { S.vista = id; pintar(); }, text: t }))),
     contenido
@@ -211,7 +213,7 @@ async function hojaPago(n, alTerminar) {
     cerrar(); alTerminar(n.estado === 'pendiente_pago' ? `${n.nombre} ya está activa` : 'Pago registrado');
   });
   const cerrar = hoja('Registrar pago', [
-    el('p', { class: 'ayuda', text: n.estado === 'pendiente_pago' ? `Al confirmar, ${n.nombre} se activa y su próximo cobro queda en 30 días.` : 'El próximo cobro se mueve 30 días a partir de hoy.' }),
+    el('p', { class: 'ayuda', text: n.estado === 'pendiente_pago' ? `Al confirmar, ${n.nombre} se activa y su próximo cobro queda en 30 días.` : `El próximo cobro pasa de ${fecha(n.proximo_cobro)} a 30 días después (si lleva meses sin pagar, 30 días desde hoy).` }),
     el('label', { class: 'campo' }, ['Monto recibido', monto]), el('label', { class: 'campo' }, ['Nota', nota]), err, btn]);
 }
 function hojaBloquear(n, alTerminar) {
@@ -220,7 +222,9 @@ function hojaBloquear(n, alTerminar) {
   const btn = el('button', { class: 'btn peligro ancho', text: 'Bloquear la app' });
   btn.addEventListener('click', async () => {
     if (motivo.value.trim().length < 3) { err.textContent = 'Escribe el motivo.'; err.hidden = false; return; }
+    btn.disabled = true;
     const { error } = await sb.rpc('central_bloquear', { p_negocio: n.id, p_motivo: motivo.value.trim() });
+    btn.disabled = false;
     if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
     cerrar(); alTerminar('App bloqueada');
   });
@@ -274,5 +278,6 @@ function vSolicitudes(c) {
   }) : el('div', { class: 'vacio', text: 'No hay solicitudes pendientes.' })));
 }
 
-sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !S.sesion) setTimeout(arrancar, 0); });
-arrancar().catch((e) => { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir la Central' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); });
+sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !S.sesion) setTimeout(() => arrancar().catch(mostrarFalla), 0); });
+function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir la Central' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
+arrancar().catch(mostrarFalla);
