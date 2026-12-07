@@ -216,7 +216,7 @@ export function modulosExtra(K) {
     c.replaceChildren(puedeEscribir() ? boton('Nueva cotización', () => hojaCotizacion(recargar)) : null,
       el('div', { class: 'lista' }, data.length ? data.map((x) => el('button', { class: 'renglon', on: () => hojaVerCot(x, recargar) }, [
         el('div', { class: 'info' }, [el('strong', { text: `#${x.folio} · ${x.cliente_nombre || E.clientes.find((y) => y.id === x.cliente_id)?.nombre || 'Sin cliente'}` }), el('span', { text: `${dia(x.creado_en)}${x.vence ? ' · válida hasta ' + dia(x.vence) : ''}` })]),
-        el('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px' }, [el('span', { class: 'num', text: q(x.total) }), el('span', { class: 'chip ' + ESTADOS_COT[x.estado][0], text: ESTADOS_COT[x.estado][1] })])])) : vacio('Aún no hay cotizaciones.')));
+        el('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px' }, [el('span', { class: 'num', text: q(x.total) }), el('span', { class: 'chip ' + (ESTADOS_COT[x.estado]?.[0] || ''), text: ESTADOS_COT[x.estado]?.[1] || x.estado })])])) : vacio('Aún no hay cotizaciones.')));
   }
   function hojaCotizacion(listo) {
     const cli = selCliente(), nombre = el('input', { placeholder: 'Ej. Hotel Las Flores' }), vence = el('input', { type: 'date', value: masDias(15) }), nota = el('input', { placeholder: 'Ej. Precios incluyen IVA' });
