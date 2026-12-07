@@ -5,8 +5,16 @@
 const fechaCorta = (d) => new Date(d).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const diaCorto = (d) => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-GT', { weekday: 'short', day: 'numeric', month: 'short' });
 
-// ---------- Escáner (cámara con BarcodeDetector; si no hay, se escribe) ----------
-let K0;
+// ---------- Escáner (cámara con BarcodeDetector; en iPhone y otros sin él, usamos un lector propio) ----------
+let K0, lectorExtra = null;
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'];
+async function claseLector() {
+  if ('BarcodeDetector' in window) {
+    try { const f = await window.BarcodeDetector.getSupportedFormats?.(); if (!f || f.includes('ean_13')) return window.BarcodeDetector; } catch { /* usa el propio */ }
+  }
+  lectorExtra ||= import('https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/es/ponyfill.js/+esm').then((m) => m.BarcodeDetector);
+  return lectorExtra;
+}
 export async function escanear(alLeer) {
   const { el, hoja, aviso } = K0;
   const manual = el('input', { inputmode: 'numeric', placeholder: 'O escribe el código', autocomplete: 'off' });
@@ -15,21 +23,25 @@ export async function escanear(alLeer) {
   const terminar = (cod) => { vivo = false; flujo?.getTracks().forEach((t) => t.stop()); cerrar(); if (cod) alLeer(String(cod).trim()); };
   const usar = el('button', { class: 'btn ancho', text: 'Usar este código', on: () => manual.value.trim() && terminar(manual.value) });
   manual.addEventListener('keydown', (e) => { if (e.key === 'Enter' && manual.value.trim()) terminar(manual.value); });
-  const hayCamara = 'BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia;
-  const cerrar0 = hoja('Escanear código', [hayCamara ? video : el('p', { class: 'ayuda', text: 'Este navegador no lee códigos con la cámara. Usa un lector USB o escribe el código.' }), el('label', { class: 'campo' }, ['Código', manual]), usar]);
+  const hayCamara = !!navigator.mediaDevices?.getUserMedia;
+  const nota = el('p', { class: 'ayuda', text: hayCamara ? 'Apunta la cámara al código de barras.' : 'Este teléfono no deja usar la cámara aquí. Usa un lector USB o escribe el código.' });
+  const cerrar0 = hoja('Escanear código', [hayCamara ? video : null, nota, el('label', { class: 'campo' }, ['Código', manual]), usar]);
   const cerrar = () => { vivo = false; flujo?.getTracks().forEach((t) => t.stop()); cerrar0(); };
   if (!hayCamara) return;
   try {
     flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
     video.srcObject = flujo; await video.play();
-    const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] });
+    nota.textContent = 'Preparando el lector…';
+    const Lector = await claseLector();
+    const det = new Lector({ formats: FORMATOS });
+    nota.textContent = 'Apunta la cámara al código de barras.';
     const mirar = async () => {
       if (!vivo || !video.isConnected) { flujo?.getTracks().forEach((t) => t.stop()); return; }
       try { const r = await det.detect(video); if (r[0]?.rawValue) return terminar(r[0].rawValue); } catch { /* sigue */ }
       setTimeout(mirar, 250);
     };
     mirar();
-  } catch { aviso('No pudimos abrir la cámara. Escribe el código.'); video.remove(); }
+  } catch { lectorExtra = null; flujo?.getTracks().forEach((x) => x.stop()); video.remove(); nota.textContent = 'No pudimos usar la cámara. Escribe el código o usa un lector USB.'; }
 }
 
 export function modulosBase(K) {
