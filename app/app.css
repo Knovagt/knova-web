@@ -258,3 +258,7 @@ input[type=range]{width:100%;accent-color:var(--boton)}
 .seccion-plegable{border:1px solid var(--borde);border-radius:16px;background:var(--tarjeta);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .seccion-plegable summary{font-weight:800;cursor:pointer}
 .seccion-plegable[open]{gap:10px}
+
+/* Foto del producto en el formulario */
+.foto-producto{display:flex;align-items:center;gap:12px}
+.foto-producto img,.foto-producto>span{width:84px;height:84px;border-radius:14px;object-fit:cover;flex:0 0 84px;background:var(--borde);display:grid;place-items:center;color:var(--suave);font-size:12px}
