@@ -238,3 +238,8 @@ input[type=range]{width:100%;accent-color:var(--boton)}
 .muestras input.muestra::-webkit-color-swatch-wrapper{padding:0}.muestras input.muestra::-webkit-color-swatch{border:none;border-radius:50%;opacity:0}
 .fila-botones{display:flex;gap:10px}
 .fila-botones .btn{flex:1}
+
+/* Metas de venta */
+.tarjeta-meta{background:var(--tarjeta);border:1px solid var(--borde);border-radius:16px;padding:16px;margin-bottom:14px;text-align:center}
+.meta-barra{height:14px;border-radius:7px;background:var(--borde);overflow:hidden;margin:6px 0 14px}
+.meta-barra i{display:block;height:100%;width:var(--p);background:var(--acento,#E8B04B);border-radius:7px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
