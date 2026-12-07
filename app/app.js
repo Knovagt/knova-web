@@ -338,7 +338,7 @@ function hojaRechazadas() {
 async function cargarProductos(forzar) {
   if (E.cargado.productos && !forzar) return;
   const [{ data: ps, error: e1 }, { data: st, error: e2 }] = await Promise.all([
-    sb.from('productos').select('id,nombre,precio,costo,stock_minimo,sku,codigo_barras,unidad,categoria_id').is('borrado_en', null).eq('activo', true).order('nombre').limit(1000),
+    sb.from('productos').select('id,nombre,precio,costo,stock_minimo,sku,codigo_barras,unidad,categoria_id,extra').is('borrado_en', null).eq('activo', true).order('nombre').limit(1000),
     sb.from('v_stock').select('producto_id,cantidad').limit(5000)
   ]);
   const error = e1 || e2;
@@ -352,9 +352,31 @@ async function cargarProductos(forzar) {
     guardarLocal(claveNeg('productos'), { productos: E.productos, stock: E.stock });
   }
   const pend = pendientesPorProducto();   // lo vendido sin internet todavía no está en la base
-  for (const [id, cant] of Object.entries(pend)) E.stock[id] = (E.stock[id] || 0) - cant;
+  for (const [id, cant] of Object.entries(pend)) descontarLocal(id, cant);
+  calcularGrupos();
   E.cargado.productos = true;
 }
+// Grupos (un servicio que lleva otros productos) y productos que no se cuentan
+const partes = (p) => (Array.isArray(p?.extra?.componentes) ? p.extra.componentes : []).filter((c) => c && c.id);
+const esGrupo = (p) => partes(p).length > 0;
+const sinConteo = (p) => !!p?.extra?.sin_conteo;
+const seCuenta = (p) => !esGrupo(p) && !sinConteo(p);
+const prodPorId = (id) => E.productos.find((x) => x.id === id);
+function descontarLocal(id, cant) {
+  const p = prodPorId(id);
+  if (esGrupo(p)) { partes(p).forEach((c) => { const h = prodPorId(c.id); if (seCuenta(h)) E.stock[c.id] = (E.stock[c.id] || 0) - cant * Number(c.cant || 1); }); return; }
+  if (!sinConteo(p)) E.stock[id] = (E.stock[id] || 0) - cant;
+}
+// Lo que no se cuenta nunca se acaba; un grupo alcanza para lo que alcancen sus partes
+function calcularGrupos() {
+  E.productos.forEach((p) => { if (sinConteo(p)) E.stock[p.id] = Infinity; });
+  E.productos.forEach((p) => {
+    if (!esGrupo(p)) return;
+    const alcances = partes(p).map((c) => { const h = prodPorId(c.id); return !h ? 0 : seCuenta(h) ? Math.floor((E.stock[c.id] || 0) / Number(c.cant || 1)) : Infinity; });
+    E.stock[p.id] = alcances.length ? Math.max(0, Math.min(...alcances)) : 0;
+  });
+}
+const etiquetaStock = (p) => sinConteo(p) ? 'No se cuenta' : esGrupo(p) ? (E.stock[p.id] === Infinity ? 'Grupo' : `Alcanza para ${fmtCant(E.stock[p.id])}`) : null;
 async function cargarClientes(forzar) {
   if (E.cargado.clientes && !forzar) return;
   const { data, error } = await sb.from('clientes').select('id,nombre,telefono,nit,correo').is('borrado_en', null).order('nombre').limit(1000);
@@ -560,7 +582,7 @@ function hojaCobrar(subtotal, alTerminar) {
     if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
     if (sinRed) {
       guardarCola([...cola(), venta]);
-      venta.items.forEach((i) => { E.stock[i.producto_id] = (E.stock[i.producto_id] || 0) - i.cantidad; });
+      venta.items.forEach((i) => descontarLocal(i.producto_id, i.cantidad)); calcularGrupos();
     }
     E.carrito = [];
     if (!sinRed) { E.cargado.productos = false; try { await cargarProductos(true); } catch { /* se recarga después */ } }
@@ -588,7 +610,8 @@ async function pProductos(c) {
       const st = E.stock[p.id] || 0, bajo = st <= Number(p.stock_minimo || 0);
       return el('button', { class: 'renglon', on: () => hojaProducto(p, recargar) }, [
         el('div', { class: 'info' }, [el('strong', { text: p.nombre }), el('span', { text: `${q(p.precio)}${p.sku ? ' · ' + p.sku : ''}` })]),
-        el('span', { class: 'chip ' + (st <= 0 ? 'mal' : bajo ? 'alerta' : 'ok'), text: `${fmtCant(st)} ${p.unidad && p.unidad !== 'unidad' ? p.unidad : ''}`.trim() })]);
+        etiquetaStock(p) && (sinConteo(p) || st === Infinity) ? el('span', { class: 'chip', text: etiquetaStock(p) })
+          : el('span', { class: 'chip ' + (st <= 0 ? 'mal' : bajo ? 'alerta' : 'ok'), text: etiquetaStock(p) || `${fmtCant(st)} ${p.unidad && p.unidad !== 'unidad' ? p.unidad : ''}`.trim() })]);
     }));
     if (!ps.length) lista.append(el('div', { class: 'vacio', text: E.productos.length ? 'Ningún producto coincide.' : 'Agrega tu primer producto con el botón de arriba.' }));
   };
@@ -606,8 +629,36 @@ function hojaProducto(p, alGuardar) {
     sku: el('input', { value: p?.sku || '', placeholder: 'Opcional' }),
     codigo: el('input', { value: p?.codigo_barras || '', placeholder: 'Escanéalo o escríbelo', inputmode: 'numeric' }),
     minimo: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', value: p ? p.stock_minimo : '0' }),
-    cantidad: el('input', { type: 'number', inputmode: 'decimal', step: '1', placeholder: nuevo ? '0' : 'Ej. 10 o -2' })
+    cantidad: el('input', { type: 'number', inputmode: 'decimal', step: '1', placeholder: nuevo ? '0' : 'Ej. 10 o -2' }),
+    cuenta: el('input', { type: 'checkbox', role: 'switch', ...(sinConteo(p) ? {} : { checked: '' }) }),
+    grupo: el('input', { type: 'checkbox', role: 'switch', ...(esGrupo(p) ? { checked: '' } : {}) })
   };
+  // Partes del grupo: qué productos lleva y cuánto de cada uno
+  let comps = partes(p).map((c) => ({ id: c.id, cant: Number(c.cant || 1) }));
+  const listaPartes = el('div', { class: 'lista' });
+  const opcionesPartes = () => E.productos.filter((x) => x.id !== p?.id && !esGrupo(x));
+  const pintarPartes = () => listaPartes.replaceChildren(
+    ...comps.map((c, i) => {
+      const sel = el('select', { 'aria-label': 'Producto que lleva' }, opcionesPartes().map((x) => el('option', { value: x.id, text: x.nombre + (sinConteo(x) ? ' (no se cuenta)' : ''), ...(x.id === c.id ? { selected: '' } : {}) })));
+      sel.addEventListener('change', () => { c.id = sel.value; });
+      const cant = el('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: String(c.cant), style: 'width:80px', 'aria-label': 'Cuánto lleva' });
+      cant.addEventListener('input', () => { c.cant = Number(cant.value) || 1; });
+      return el('div', { class: 'renglon' }, [sel, cant, el('button', { type: 'button', class: 'btn sec', style: 'height:40px', text: 'Quitar', on: () => { comps.splice(i, 1); pintarPartes(); } })]);
+    }),
+    opcionesPartes().length ? el('button', { type: 'button', class: 'btn sec ancho', text: '+ Agregar producto que lleva', on: () => { const x = opcionesPartes()[0]; comps.push({ id: x.id, cant: 1 }); pintarPartes(); } })
+      : el('p', { class: 'ayuda', text: 'Primero crea los productos que lleva (por ejemplo la base, el color y el top).' }));
+  const cajaPartes = el('div', { class: 'grupo-partes' }, [el('p', { class: 'ayuda', text: 'Al vender este grupo se descuentan sus partes. Las que no se cuentan solo quedan anotadas.' }), listaPartes]);
+  const camposStock = [];
+  const ajustarVista = () => {
+    cajaPartes.hidden = !f.grupo.checked;
+    const cuenta = f.cuenta.checked && !f.grupo.checked;
+    camposStock.forEach((x) => { x.hidden = !cuenta; });
+    filaCuenta.hidden = f.grupo.checked;
+  };
+  f.cuenta.addEventListener('change', ajustarVista);
+  f.grupo.addEventListener('change', () => { if (f.grupo.checked && !comps.length && opcionesPartes().length) comps.push({ id: opcionesPartes()[0].id, cant: 1 }); pintarPartes(); ajustarVista(); });
+  const filaCuenta = el('label', { class: 'campo-switch' }, [f.cuenta, el('span', {}, [el('strong', { text: 'Contar existencias' }), el('small', { text: 'Apágalo si no se puede medir cuánto se usa (ej. el gel por servicio).' })])]);
+  const filaGrupo = el('label', { class: 'campo-switch' }, [f.grupo, el('span', {}, [el('strong', { text: 'Es un grupo' }), el('small', { text: 'Un servicio o combo que lleva otros productos (ej. Gelish lleva base, color y top).' })])]);
   const err = el('p', { class: 'error', hidden: true });
   const btn = el('button', { class: 'btn ancho', text: nuevo ? 'Guardar producto' : 'Guardar cambios' });
   btn.addEventListener('click', async () => {
@@ -618,12 +669,17 @@ function hojaProducto(p, alGuardar) {
     if (!nuevo && cant < 0 && (E.stock[p.id] || 0) + cant < 0 && !negativoPermitido()) { err.textContent = `Solo tienes ${fmtCant(E.stock[p.id])}: no puedes restar ${fmtCant(-cant)}.`; err.hidden = false; return; }
     if (nuevo && cant < 0) { err.textContent = 'La existencia inicial no puede ser negativa.'; err.hidden = false; return; }
     btn.disabled = true;
-    const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0) };
+    if (f.grupo.checked && !comps.length) { err.textContent = 'Agrega al menos un producto que lleve el grupo, o apaga "Es un grupo".'; err.hidden = false; return; }
+    const extra = { ...(p?.extra || {}) };
+    if (f.grupo.checked) extra.componentes = comps.filter((c) => c.id).map((c) => ({ id: c.id, cant: Number(c.cant) || 1 })); else delete extra.componentes;
+    if (!f.grupo.checked && !f.cuenta.checked) extra.sin_conteo = true; else delete extra.sin_conteo;
+    const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0), extra };
+    const conStock = !extra.sin_conteo && !extra.componentes;
     if (E.modulos.includes('codigos')) datos.codigo_barras = f.codigo.value.trim() || null;
     let id = p?.id, error;
     if (nuevo) { const r = await sb.from('productos').insert(datos).select('id').single(); id = r.data?.id; error = r.error; }
     else ({ error } = await sb.from('productos').update(datos).eq('id', id));
-    if (!error && cant) ({ error } = await sb.from('movimientos_inventario').insert({ producto_id: id, tipo: nuevo ? 'entrada' : 'ajuste', cantidad: cant, nota: nuevo ? 'Existencia inicial' : 'Ajuste desde la app' }));
+    if (!error && cant && conStock) ({ error } = await sb.from('movimientos_inventario').insert({ producto_id: id, tipo: nuevo ? 'entrada' : 'ajuste', cantidad: cant, nota: nuevo ? 'Existencia inicial' : 'Ajuste desde la app' }));
     btn.disabled = false;
     if (error) { err.textContent = /duplicate|unique/i.test(error.message) ? 'Ya tienes otro producto con ese SKU.' : mensajeError(error); err.hidden = false; return; }
     cerrar(); aviso(nuevo ? 'Producto agregado' : 'Producto actualizado'); alGuardar();
@@ -637,11 +693,14 @@ function hojaProducto(p, alGuardar) {
   const cerrar = hoja(nuevo ? 'Nuevo producto' : p.nombre, [
     el('label', { class: 'campo' }, ['Nombre', f.nombre]),
     el('div', { class: 'fila2' }, [el('label', { class: 'campo' }, ['Precio de venta', f.precio]), el('label', { class: 'campo' }, ['Costo', f.costo])]),
-    el('div', { class: 'fila2' }, [el('label', { class: 'campo' }, ['SKU o código', f.sku]), el('label', { class: 'campo' }, ['Avisar cuando queden', f.minimo])]),
+    el('label', { class: 'campo' }, ['SKU o código', f.sku]),
+    filaGrupo, cajaPartes, filaCuenta,
+    camposStock[camposStock.push(el('label', { class: 'campo' }, ['Avisar cuando queden', f.minimo])) - 1],
     E.modulos.includes('codigos') ? el('div', { class: 'fila-boton' }, [el('label', { class: 'campo' }, ['Código de barras', f.codigo]), el('button', { type: 'button', class: 'btn sec', 'aria-label': 'Escanear', on: () => escanear((cod) => { f.codigo.value = cod; }) }, icono('codigo', 20))]) : null,
-    el('label', { class: 'campo' }, [nuevo ? 'Cuántos tienes ahora' : `Sumar o restar existencias (hoy: ${fmtCant(E.stock[p.id])})`, f.cantidad]),
+    camposStock[camposStock.push(el('label', { class: 'campo' }, [nuevo ? 'Cuántos tienes ahora' : `Sumar o restar existencias (hoy: ${fmtCant(E.stock[p.id])})`, f.cantidad])) - 1],
     err, puedeEscribir() ? btn : el('p', { class: 'ayuda', text: 'Solo lectura mientras la app esté suspendida.' }), borrar
   ]);
+  pintarPartes(); ajustarVista();
 }
 
 // ---------- Ventas ----------
@@ -731,10 +790,35 @@ function pAjustes(c) {
     el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: `${E.modulos.length} activos` }), el('span', { text: E.modulos.map(nombreModulo).join(', ') || 'Ninguno' })])]),
     dueno ? el('button', { class: 'btn acento ancho', on: () => tiendaModulos(), text: 'Agregar módulos a mi app' }) : null,
     dueno ? seccionMarca() : null,
+    dueno ? seccionNombres() : null,
     dueno ? seccionEfectos() : null,
     PAGO.whatsapp ? el('a', { class: 'btn sec ancho', href: `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent('Hola, necesito ayuda con mi app ' + n.slug)}`, target: '_blank', rel: 'noopener', text: 'Pedir ayuda por WhatsApp' }) : null,
     el('button', { class: 'btn peligro ancho', on: salir, text: 'Cerrar sesión' })
   );
+}
+
+// ---------- Nombres de las pantallas ----------
+// Solo cambia cómo se ven (ej. "Productos" → "Servicios"); los datos no cambian.
+function seccionNombres() {
+  const claves = visibles().filter((k) => k !== 'inicio');
+  const textos = { ...(E.negocio.textos || {}) };
+  const campos = claves.map((k) => {
+    const i = el('input', { value: textos[k] || '', placeholder: PANTALLAS[k].nombre, maxlength: '24', 'aria-label': 'Nombre para ' + PANTALLAS[k].nombre });
+    i.addEventListener('input', () => { const v = i.value.trim(); if (v) textos[k] = v; else delete textos[k]; });
+    return el('label', { class: 'campo' }, [PANTALLAS[k].nombre, i]);
+  });
+  const b = el('button', { class: 'btn ancho', text: 'Guardar nombres' });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    const { error } = await sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: textos, p_ajustes: null });
+    b.disabled = false;
+    if (error) return aviso(mensajeError(error));
+    E.negocio.textos = textos; aviso('Nombres guardados'); pintarApp();
+  });
+  return el('details', { class: 'seccion-plegable' }, [
+    el('summary', { text: 'Nombres de las pantallas' }),
+    el('p', { class: 'ayuda', text: 'Ponle a cada pantalla el nombre que uses en tu negocio, por ejemplo "Servicios" en vez de "Productos". Déjalo vacío para usar el nombre normal.' }),
+    ...campos, b]);
 }
 
 // ---------- Instalar la app (PWA) ----------
@@ -922,6 +1006,6 @@ sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion)
 function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
 // ---------- Módulos ----------
 const K = { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes,
-  puedeEscribir, fmtCant, ir, pintarApp, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
+  puedeEscribir, fmtCant, ir, pintarApp, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, seCuenta, guardarTextos: (t) => sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: t, p_ajustes: null }), actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
 Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K), modulosNuevos(K));
 arrancar().catch(mostrarFalla);
