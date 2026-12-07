@@ -16,8 +16,11 @@ const RUBROS = {
   'Belleza':       { plantilla: 'retail', reco: ['citas', 'caja', 'asistencia', 'descuentos', 'crm', 'costos', 'gastos', 'metas', 'conteo', 'por_cobrar', 'catalogo', 'mermas', 'codigos'] },
   'Restaurante':   { plantilla: 'bakery', reco: ['caja', 'mermas', 'costos', 'proveedores', 'gastos', 'asistencia', 'lotes', 'conteo', 'descuentos', 'reabastecer', 'metas', 'por_pagar', 'catalogo'] },
   'Distribuidora': { plantilla: 'retail', reco: ['cotizaciones', 'proveedores', 'por_cobrar', 'codigos', 'conteo', 'lotes', 'por_pagar', 'caja', 'reabastecer', 'metas', 'gastos', 'costos', 'mermas'] },
-  'Servicios':     { plantilla: 'retail', reco: ['citas', 'cotizaciones', 'evidencias', 'garantias', 'por_cobrar', 'caja', 'crm', 'gastos', 'asistencia', 'costos', 'metas', 'por_pagar', 'conteo'] }
+  'Servicios':     { plantilla: 'retail', reco: ['citas', 'cotizaciones', 'evidencias', 'garantias', 'por_cobrar', 'caja', 'crm', 'gastos', 'asistencia', 'costos', 'metas', 'por_pagar', 'conteo'] },
+  'Otro':          { plantilla: 'retail', reco: ['caja', 'codigos', 'conteo', 'por_cobrar', 'gastos', 'reabastecer', 'costos', 'descuentos', 'metas', 'crm', 'cotizaciones', 'catalogo', 'mermas'] }
 };
+// Si eligió "Otro", usamos lo que escribió (ej. "Veterinaria")
+const rubroTexto = () => (s.rubro === 'Otro' ? (s.rubroOtro || '').trim() || 'tu negocio' : s.rubro);
 const PALETAS = {
   boton:  { nombre: 'Botones',           colores: ['#5A3825', '#0B1F3A', '#1F4D3A', '#6B2147', '#C2410C', '#0F766E'] },
   menu:   { nombre: 'Menú y encabezado', colores: ['#5A3825', '#0B1F3A', '#1F4D3A', '#6B2147', '#15171C', '#FFFFFF'] },
@@ -99,7 +102,7 @@ function tocarCaja(id) {
 
 // ---------- Estado ----------
 const inicial = {
-  paso: 0, nombre: '', rubro: 'Panadería', logo: null, sinLogo: false,
+  paso: 0, nombre: '', rubro: 'Panadería', rubroOtro: '', logo: null, sinLogo: false,
   c: { boton: '#5A3825', menu: '#5A3825', fondo: '#F6F5F2', acento: '#E8B04B' }, fondoImg: 'liso',
   estilo: 'tarjetas', pos: 'arriba', efecto: 'suaves', sonidos: true, confeti: true, ef: { ...FX.normalizar({}), fondo: { tipo: 'aurora' } }, mudo: false, intro: false,
   plan: 'cloud', mods: {}, tocado: false, correo: '', telefono: '', enviado: false, creado: null
@@ -216,7 +219,10 @@ function pintarPaso0() {
   $('rubros').replaceChildren(...Object.keys(RUBROS).map((r) => boton(r, s.rubro === r, () => {
     const mods = {}; RUBROS[r].reco.forEach((id) => { mods[id] = true; });
     set({ rubro: r, mods });
+    if (r === 'Otro') setTimeout(() => $('rubro-otro').focus(), 50);
   })));
+  $('campo-otro').hidden = s.rubro !== 'Otro';
+  if (document.activeElement !== $('rubro-otro')) $('rubro-otro').value = s.rubroOtro || '';
 }
 function pintarPaso1() {
   $('subir-vacio').hidden = !!s.logo; $('subir-lleno').hidden = !s.logo;
@@ -292,7 +298,7 @@ function pintarPaso5() {
   const g = regalo();
   $('incluidos').replaceChildren(
     ...MODULOS.filter((m) => esBase(m.id)).map((m) => el('span', { text: '✓ ' + m.nombre })),
-    ...(g ? [el('span', { class: 'chip-regalo', text: `${MODULOS.find((m) => m.id === g)?.nombre || g} va de regalo por ser ${s.rubro.toLowerCase()}.` })] : []));
+    ...(g ? [el('span', { class: 'chip-regalo', text: `${MODULOS.find((m) => m.id === g)?.nombre || g} va de regalo por ser ${rubroTexto().toLowerCase()}.` })] : []));
   const r = reparto(), caja = enLaCaja(), reco = RUBROS[s.rubro]?.reco || [];
   const libres = r.n - r.usados;
   $('caja-cuenta').replaceChildren(
@@ -310,7 +316,7 @@ function pintarPaso5() {
     return el('button', { type: 'button', class: 'modulo' + (dentro && !gratis ? ' cobrado' : ''), 'aria-pressed': String(dentro), on: () => tocarCaja(m.id) }, [
       el('span', { class: 'marcar', text: '✓' }),
       el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
-      el('span', { class: 'precio' }, [etiqueta, reco.slice(0, 6).includes(m.id) ? el('span', { class: 'reco', text: 'Para ' + s.rubro.toLowerCase() }) : null])
+      el('span', { class: 'precio' }, [etiqueta, reco.slice(0, 6).includes(m.id) ? el('span', { class: 'reco', text: 'Para ' + rubroTexto().toLowerCase() }) : null])
     ]);
   }));
   $('aparte').replaceChildren(...MODULOS.filter(externo).map((m) => el('button', { type: 'button', class: 'modulo', 'aria-pressed': String(!!s.mods[m.id]), on: () => set({ mods: { ...s.mods, [m.id]: !s.mods[m.id] } }) }, [
@@ -325,7 +331,7 @@ function pintarPaso6() {
   ['resumen', 'correo', 'creando', 'lista'].forEach((f) => { $('fase-' + f).hidden = f !== fase; });
   const nombres = { clasico: 'Clásico', tarjetas: 'Tarjetas', buscador: 'Buscador' };
   filas($('resumen'), [
-    ['Negocio', `${s.nombre || 'Mi negocio'} (${s.rubro.toLowerCase()})`], ['Logo', s.logo ? 'Subido' : 'Iniciales ' + iniciales()],
+    ['Negocio', `${s.nombre || 'Mi negocio'} (${rubroTexto().toLowerCase()})`], ['Logo', s.logo ? 'Subido' : 'Iniciales ' + iniciales()],
     ['Menú', nombres[s.estilo] + (s.estilo === 'clasico' ? ', ' + { lado: 'a un lado', arriba: 'arriba', abajo: 'abajo' }[s.pos] : '')],
     ['Efectos', resumenEf()], ['Plan', `${t.plan.nombre}, ${MODULOS.filter((m) => incluido(m.id)).length} módulos incluidos`],
     ['Tu caja', MODULOS.filter((m) => reparto().gratis.includes(m.id)).map((m) => m.nombre).join(', ') || 'Solo lo básico'],
@@ -394,6 +400,7 @@ function pintarPago() {
 async function siguiente() {
   error('');
   if (s.paso === 0 && s.nombre.trim().length < 2) { error('Escribe el nombre de tu negocio.'); $('nombre').focus(); return; }
+  if (s.paso === 0 && s.rubro === 'Otro' && (s.rubroOtro || '').trim().length < 3) { error('Cuéntanos a qué se dedica tu negocio.'); $('rubro-otro').focus(); return; }
   if (s.paso < 6) { set({ paso: s.paso + 1 }); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (s.creado) {
     location.href = `${APP_URL}/?n=${s.creado.slug}`;
@@ -403,7 +410,7 @@ async function siguiente() {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { error('Revisa tu correo, parece que le falta algo.'); $('correo').focus(); return; }
   const sig = $('siguiente'); sig.disabled = true; sig.textContent = 'Enviando…';
   // El diseño se guarda también en el servidor: así se crea aunque el enlace se abra en otro navegador o teléfono
-  const borrador = { nombre: s.nombre, rubro: s.rubro, logo: s.logo, sinLogo: s.sinLogo, c: s.c, fondoImg: s.fondoImg, estilo: s.estilo, pos: s.pos,
+  const borrador = { nombre: s.nombre, rubro: s.rubro, rubroOtro: s.rubroOtro, logo: s.logo, sinLogo: s.sinLogo, c: s.c, fondoImg: s.fondoImg, estilo: s.estilo, pos: s.pos,
     efecto: s.efecto, sonidos: s.sonidos, confeti: s.confeti, ef: efx(), plan: s.plan, mods: s.mods, tocado: s.tocado, telefono: s.telefono, correo, ref: new URLSearchParams(location.search).get('ref') };
   await sb.rpc('guardar_borrador', { p_correo: correo, p_borrador: borrador }).then(() => {}, () => {});
   const { error: e } = await sb.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
@@ -449,7 +456,7 @@ async function crearSiHaySesion() {
   const { data, error: e } = await sb.rpc('registrar_mi_negocio', {
     p_nombre: s.nombre.trim(), p_plantilla: RUBROS[s.rubro]?.plantilla || 'retail', p_plan: s.plan, p_estilo: s.estilo,
     p_disposicion: disposicion, p_tema: tema, p_ajustes: ajustes, p_modulos: mods,
-    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref'), p_rubro: s.rubro
+    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref'), p_rubro: s.rubro === 'Otro' ? 'Otro: ' + (s.rubroOtro || '').trim() : s.rubro
   });
   creando = false; $('siguiente').disabled = false;
   if (e) {
@@ -491,6 +498,7 @@ window.addEventListener('storage', (ev) => {
   if (otro.creado && !s.creado) { s = { ...s, ...otro }; pintar(); }
 });
 $('nombre').addEventListener('input', (e) => set({ nombre: e.target.value }));
+$('rubro-otro').addEventListener('input', (e) => set({ rubroOtro: e.target.value }));
 $('correo').addEventListener('input', (e) => { s.correo = e.target.value; guardar(); });
 $('telefono-wa').addEventListener('input', (e) => { s.telefono = e.target.value; guardar(); });
 $('archivo-logo').addEventListener('change', (e) => cargarLogo(e.target.files[0]));
