@@ -400,7 +400,12 @@ async function crearSiHaySesion() {
     p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref'), p_rubro: s.rubro
   });
   creando = false; $('siguiente').disabled = false;
-  if (e) { set({ enviado: false }); error(e.message || 'No se pudo crear tu app. Escríbenos y te ayudamos.'); avisarMiApp(); return; }
+  if (e) {
+    set({ enviado: false });
+    // Ya la había creado (por ejemplo, desde la pestaña que abrió el enlace del correo): no es un error para el cliente
+    if (/esperando el pago|Ya tienes una app llamada/i.test(e.message || '')) { pintar(); avisarMiApp(); return; }
+    error(e.message || 'No se pudo crear tu app. Escríbenos y te ayudamos.'); avisarMiApp(); return;
+  }
   set({ creado: { ...data, nombre: s.nombre.trim() } });
   SON.listo(); confeti();
 }
@@ -427,6 +432,12 @@ function cargarLogo(archivo) {
 }
 
 // ---------- Eventos ----------
+// Si el enlace del correo se abrió en otra pestaña y ahí se creó la app, esta pestaña se pone al día
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== GUARDADO) return;
+  const otro = leer();
+  if (otro.creado && !s.creado) { s = { ...s, ...otro }; pintar(); }
+});
 $('nombre').addEventListener('input', (e) => set({ nombre: e.target.value }));
 $('correo').addEventListener('input', (e) => { s.correo = e.target.value; guardar(); });
 $('telefono-wa').addEventListener('input', (e) => { s.telefono = e.target.value; guardar(); });
