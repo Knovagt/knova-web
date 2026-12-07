@@ -5,28 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arma tu app · KNOVA</title>
 <meta name="description" content="Escoge tu logo, tus colores, tu menú y tus módulos. Tu app de inventario y ventas, lista en minutos.">
-<meta name="theme-color" content="#060A14">
+<meta name="theme-color" content="#0B1F3A">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
 <link rel="stylesheet" href="arma.css">
 </head>
 <body>
-<div class="escena" aria-hidden="true">
-  <span class="luz l1"></span><span class="luz l2"></span><span class="luz l3"></span>
-  <div class="estrellas"></div>
-  <canvas class="orbe-fondo" data-orbe="weaving" data-tinta="#C9A227" data-fondo="#060A14" style="width:560px;height:560px"></canvas>
-</div>
-
 <section class="intro" id="intro" hidden>
-  <div class="intro-texto">
-    <span class="intro-sello">KNOVA · Arma tu app</span>
-    <h2>Tu negocio merece<br><em>su propia app.</em></h2>
-    <p>Inventario, ventas y clientes con tu logo y tus colores. La armas tú, aquí, en unos 3 minutos, y la ves crecer mientras eliges.</p>
-    <button type="button" class="btn-pri grande-cta" id="empezar">Empezar a armarla <span aria-hidden="true">→</span></button>
-    <ul class="intro-puntos"><li>Sin instalar nada</li><li>Funciona en celular y computadora</li><li>Pagas cuando la quieras activar</li></ul>
+  <div class="intro-marca">
+    <svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="#C9A227" stroke-width="1.4" aria-hidden="true"><path d="M2 15V1h5a4 4 0 0 1 0 8H2M7 9l5 6"/></svg>
+    <strong>KNOVA</strong>
   </div>
   <div class="intro-fono" aria-hidden="true">
     <div class="fono-demo"><i class="d-cab"></i><i class="d-a"></i><i class="d-b"></i><i class="d-c"></i><i class="d-d"></i><i class="d-e"></i></div>
+  </div>
+  <div class="intro-texto">
+    <h2>Arma la app de tu negocio</h2>
+    <p>Inventario, ventas y clientes con tu nombre, tu logo y tus colores. Te toma unos 3 minutos y la vas viendo mientras eliges.</p>
+    <ol class="intro-pasos">
+      <li>Tu negocio</li><li>Tu logo</li><li>Tus colores</li><li>El menú</li><li>Los efectos</li><li>Módulos y plan</li><li>Revisar y crear</li>
+    </ol>
+    <button type="button" class="btn-pri grande-cta" id="empezar">Empezar</button>
+    <p class="ayuda intro-nota">No pagas nada para armarla. Pagas cuando la quieras activar.</p>
   </div>
 </section>
 
@@ -49,7 +49,7 @@
         <div class="t-cuerpo" id="t-cuerpo"></div>
         <div class="t-fx" aria-hidden="true"></div>
       </div><div class="sombra-fono"></div></div>
-      <p class="vista-nota">Así se va viendo tu app</p>
+      <p class="vista-nota">Así se ve tu app</p>
     </aside>
 
     <main class="pasos" id="pasos">
@@ -101,16 +101,16 @@
       <section class="paso" data-paso="4" hidden>
         <div id="efectos" class="lista"></div>
         <div id="interruptores" class="lista"></div>
-        <button type="button" class="btn-sec probar" id="probar-efecto">✦ Probar una venta</button>
+        <button type="button" class="btn-sec probar" id="probar-efecto">Probar una venta</button>
       </section>
 
       <!-- 6 · Módulos -->
       <section class="paso" data-paso="5" hidden>
-        <span class="etiqueta">TU PLAN</span>
+        <span class="etiqueta">Elige tu plan</span>
         <div class="rejilla dos" id="planes"></div>
-        <span class="etiqueta">INCLUIDOS</span>
+        <span class="etiqueta">Ya viene incluido</span>
         <div class="chips" id="incluidos"></div>
-        <span class="etiqueta">AGREGA SOLO LO QUE NECESITES</span>
+        <span class="etiqueta">Agrega solo lo que necesites</span>
         <div class="lista" id="extras"></div>
       </section>
 
