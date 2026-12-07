@@ -493,7 +493,9 @@ export function modulosExtra(K) {
     }
     c.append(el('section', { class: 'panel' }, [
       el('div', { class: 'cabeza-panel' }, [el('h2', { text: 'Lo que ve tu cliente' }),
-        puedeEscribir() ? el('button', { class: 'btn', on: () => K.hojaProducto(null, recargar) }, [icono('mas', 20), 'Agregar']) : null]),
+        puedeEscribir() ? el('div', { class: 'fila-acciones' }, [
+          el('button', { class: 'btn sec', 'aria-label': 'Escanear para agregar', title: 'Escanear para agregar', on: () => K.agregarEscaneando(recargar) }, icono('codigo', 20)),
+          el('button', { class: 'btn', on: () => K.hojaProducto(null, recargar) }, [icono('mas', 20), 'Agregar'])]) : null]),
       resumen, el('p', { class: 'ayuda', text: 'Toca un producto para subirle foto, categoría o descripción. El ojo lo muestra u oculta.' }),
       caja, chips, rejilla
     ]));
