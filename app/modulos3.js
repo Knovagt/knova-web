@@ -225,7 +225,7 @@ export function modulosNuevos(K) {
   async function pReabastecer(c) {
     enCarga(c);
     try { await cargarProductos(); } catch (e) { return falla(c, e); }
-    const bajos = E.productos.map((p) => ({ p, hay: Number(E.stock[p.id] || 0), min: Number(p.stock_minimo || 0) }))
+    const bajos = E.productos.filter(K.seCuenta).map((p) => ({ p, hay: Number(E.stock[p.id] || 0), min: Number(p.stock_minimo || 0) }))
       .filter((x) => x.hay <= x.min || x.hay <= 0)
       .map((x) => ({ ...x, pedir: Math.max(Math.ceil((x.min || 1) * 2 - x.hay), 1) }))
       .sort((a, b) => (a.hay - a.min) - (b.hay - b.min));
