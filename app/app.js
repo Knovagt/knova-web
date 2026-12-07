@@ -338,7 +338,7 @@ function hojaRechazadas() {
 async function cargarProductos(forzar) {
   if (E.cargado.productos && !forzar) return;
   const [{ data: ps, error: e1 }, { data: st, error: e2 }] = await Promise.all([
-    sb.from('productos').select('id,nombre,precio,costo,stock_minimo,sku,codigo_barras,unidad,categoria_id,extra').is('borrado_en', null).eq('activo', true).order('nombre').limit(1000),
+    sb.from('productos').select('id,nombre,precio,costo,stock_minimo,sku,codigo_barras,unidad,categoria_id,extra,foto').is('borrado_en', null).eq('activo', true).order('nombre').limit(1000),
     sb.from('v_stock').select('producto_id,cantidad').limit(5000)
   ]);
   const error = e1 || e2;
@@ -631,8 +631,37 @@ function hojaProducto(p, alGuardar) {
     minimo: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', value: p ? p.stock_minimo : '0' }),
     cantidad: el('input', { type: 'number', inputmode: 'decimal', step: '1', placeholder: nuevo ? '0' : 'Ej. 10 o -2' }),
     cuenta: el('input', { type: 'checkbox', role: 'switch', ...(sinConteo(p) ? {} : { checked: '' }) }),
-    grupo: el('input', { type: 'checkbox', role: 'switch', ...(esGrupo(p) ? { checked: '' } : {}) })
+    grupo: el('input', { type: 'checkbox', role: 'switch', ...(esGrupo(p) ? { checked: '' } : {}) }),
+    descripcion: el('textarea', { rows: '2', maxlength: '300', placeholder: 'Opcional. Se ve en tu catálogo.' }, p?.extra?.descripcion || ''),
+    catalogo: el('input', { type: 'checkbox', role: 'switch', ...(p?.extra?.catalogo === false ? {} : { checked: '' }) }),
+    categoria: el('select', { 'aria-label': 'Categoría' }, [el('option', { value: '', text: 'Sin categoría' })])
   };
+  // Categoría (ej. "Uñas navideñas"): se puede crear una nueva aquí mismo
+  const pintarCategorias = () => {
+    f.categoria.replaceChildren(el('option', { value: '', text: 'Sin categoría' }),
+      ...(E.categorias || []).map((c) => el('option', { value: c.id, text: c.nombre, ...(c.id === (f.categoria.dataset.v ?? p?.categoria_id) ? { selected: '' } : {}) })),
+      el('option', { value: '__nueva', text: '+ Nueva categoría…' }));
+  };
+  f.categoria.addEventListener('change', async () => {
+    if (f.categoria.value !== '__nueva') { f.categoria.dataset.v = f.categoria.value; return; }
+    const nombre = (prompt('Nombre de la categoría (ej. Uñas navideñas)') || '').trim();
+    if (nombre.length < 2) { pintarCategorias(); return; }
+    const { data, error } = await sb.from('categorias').insert({ nombre }).select('id,nombre').single();
+    if (error) { aviso(mensajeError(error)); pintarCategorias(); return; }
+    E.categorias = [...(E.categorias || []), data]; f.categoria.dataset.v = data.id; pintarCategorias();
+  });
+  (E.categorias ? Promise.resolve() : sb.from('categorias').select('id,nombre').is('borrado_en', null).order('orden').order('nombre').then(({ data }) => { E.categorias = data || []; })).then(pintarCategorias);
+  // Foto: se ve en Vender y en el catálogo
+  let fotoNueva = null;
+  const vistaFoto = el('div', { class: 'foto-producto' });
+  const pintarFoto = () => vistaFoto.replaceChildren(
+    (fotoNueva || p?.foto) ? el('img', { src: fotoNueva || p.foto, alt: '' }) : el('span', { text: 'Sin foto' }),
+    el('button', { type: 'button', class: 'btn sec', text: (fotoNueva || p?.foto) ? 'Cambiar foto' : 'Agregar foto', on: () => {
+      const i = el('input', { type: 'file', accept: 'image/*', hidden: true });
+      i.addEventListener('change', async () => { try { if (i.files[0]) { fotoNueva = await comprimirImagen(i.files[0], 900, 0.78); pintarFoto(); } } catch (e) { aviso(e.message); } i.remove(); });
+      document.body.append(i); i.click();
+    } }));
+  pintarFoto();
   // Partes del grupo: qué productos lleva y cuánto de cada uno
   let comps = partes(p).map((c) => ({ id: c.id, cant: Number(c.cant || 1) }));
   const listaPartes = el('div', { class: 'lista' });
@@ -673,12 +702,25 @@ function hojaProducto(p, alGuardar) {
     const extra = { ...(p?.extra || {}) };
     if (f.grupo.checked) extra.componentes = comps.filter((c) => c.id).map((c) => ({ id: c.id, cant: Number(c.cant) || 1 })); else delete extra.componentes;
     if (!f.grupo.checked && !f.cuenta.checked) extra.sin_conteo = true; else delete extra.sin_conteo;
-    const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0), extra };
+    const desc = f.descripcion.value.trim(); if (desc) extra.descripcion = desc; else delete extra.descripcion;
+    if (f.catalogo.checked) delete extra.catalogo; else extra.catalogo = false;
+    const catSel = f.categoria.value && f.categoria.value !== '__nueva' ? f.categoria.value : null;
+    const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0), extra, categoria_id: catSel };
     const conStock = !extra.sin_conteo && !extra.componentes;
     if (E.modulos.includes('codigos')) datos.codigo_barras = f.codigo.value.trim() || null;
     let id = p?.id, error;
     if (nuevo) { const r = await sb.from('productos').insert(datos).select('id').single(); id = r.data?.id; error = r.error; }
     else ({ error } = await sb.from('productos').update(datos).eq('id', id));
+    if (!error && fotoNueva) {
+      try {
+        const blob = await (await fetch(fotoNueva)).blob(), ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+        const ruta = `${E.negocio.id}/${id}-${Date.now()}.${ext}`;
+        const up = await sb.storage.from('catalogo').upload(ruta, blob, { contentType: blob.type, upsert: true });
+        if (up.error) throw up.error;
+        const url = sb.storage.from('catalogo').getPublicUrl(ruta).data.publicUrl;
+        ({ error } = await sb.from('productos').update({ foto: url }).eq('id', id));
+      } catch (e) { error = e; }
+    }
     if (!error && cant && conStock) ({ error } = await sb.from('movimientos_inventario').insert({ producto_id: id, tipo: nuevo ? 'entrada' : 'ajuste', cantidad: cant, nota: nuevo ? 'Existencia inicial' : 'Ajuste desde la app' }));
     btn.disabled = false;
     if (error) { err.textContent = /duplicate|unique/i.test(error.message) ? 'Ya tienes otro producto con ese SKU.' : mensajeError(error); err.hidden = false; return; }
@@ -694,6 +736,10 @@ function hojaProducto(p, alGuardar) {
     el('label', { class: 'campo' }, ['Nombre', f.nombre]),
     el('div', { class: 'fila2' }, [el('label', { class: 'campo' }, ['Precio de venta', f.precio]), el('label', { class: 'campo' }, ['Costo', f.costo])]),
     el('label', { class: 'campo' }, ['SKU o código', f.sku]),
+    vistaFoto,
+    el('label', { class: 'campo' }, ['Categoría', f.categoria]),
+    el('label', { class: 'campo' }, ['Descripción', f.descripcion]),
+    E.modulos.includes('catalogo') ? el('label', { class: 'campo-switch' }, [f.catalogo, el('span', {}, [el('strong', { text: 'Mostrar en el catálogo' }), el('small', { text: 'Apágalo para insumos que no vendes.' })])]) : null,
     filaGrupo, cajaPartes, filaCuenta,
     camposStock[camposStock.push(el('label', { class: 'campo' }, ['Avisar cuando queden', f.minimo])) - 1],
     E.modulos.includes('codigos') ? el('div', { class: 'fila-boton' }, [el('label', { class: 'campo' }, ['Código de barras', f.codigo]), el('button', { type: 'button', class: 'btn sec', 'aria-label': 'Escanear', on: () => escanear((cod) => { f.codigo.value = cod; }) }, icono('codigo', 20))]) : null,
