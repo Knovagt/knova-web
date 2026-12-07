@@ -48,7 +48,7 @@ export function modulosBase(K) {
   const err = () => el('p', { class: 'error', hidden: true });
   const mostrar = (p, e) => { p.textContent = mensajeError(e); p.hidden = false; };
   const num = (attrs = {}) => el('input', { type: 'number', inputmode: 'decimal', step: '0.01', ...attrs });
-  const selProductos = () => el('select', {}, [el('option', { value: '', text: 'Elige un producto' }), ...E.productos.map((p) => el('option', { value: p.id, text: `${p.nombre} (hay ${fmtCant(E.stock[p.id])})` }))]);
+  const selProductos = () => el('select', {}, [el('option', { value: '', text: 'Elige un producto' }), ...E.productos.filter(K.seCuenta).map((p) => el('option', { value: p.id, text: `${p.nombre} (hay ${fmtCant(E.stock[p.id])})` }))]);
   const esDueno = () => E.rol === 'dueno';
 
   // ===================== Corte de caja =====================
@@ -308,7 +308,7 @@ export function modulosBase(K) {
     const resumen = el('p', { class: 'ayuda' });
     const pintarResumen = () => { const ds = Object.entries(contados).filter(([id, v]) => v !== '' && Number(v) !== (E.stock[id] || 0)); resumen.textContent = ds.length ? `${ds.length} producto(s) con diferencia.` : 'Escribe lo que cuentas en el estante; solo se ajusta lo que no cuadra.'; };
     const pintar = () => {
-      const ps = filtrar(E.productos, E.busca, ['nombre', 'sku', 'codigo_barras']);
+      const ps = filtrar(E.productos.filter(K.seCuenta), E.busca, ['nombre', 'sku', 'codigo_barras']);
       lista.replaceChildren(...ps.map((p) => {
         const inp = num({ step: '1', min: '0', placeholder: fmtCant(E.stock[p.id]), value: contados[p.id] ?? '', style: 'width:96px;text-align:right', 'aria-label': 'Contado de ' + p.nombre });
         const d = el('small', { class: 'ayuda' });
