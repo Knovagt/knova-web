@@ -2,6 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PAGO } from '../js/config.js';
 import { modulosBase, escanear } from './modulos1.js';
 import { modulosExtra } from './modulos2.js';
+import * as FX from '../js/efectos.js';
 
 // KNOVA · app de los clientes (v1)
 // Entrar con correo · estados de pago · 3 estilos · Inicio, Vender, Productos, Ventas, Clientes, Ajustes
@@ -109,8 +110,8 @@ function aplicarTema(n) {
   r.setProperty('--tarjeta', f ? '#1E2127' : '#FFFFFF'); r.setProperty('--borde', f ? '#2E323A' : '#E4E2DC');
   document.querySelector('meta[name=theme-color]').setAttribute('content', menu);
   if (n?.nombre) document.title = n.nombre;
-  const nivel = n?.ajustes?.efectos?.nivel || 'suaves';
-  document.body.className = 'ef-' + nivel;
+  FX.estilos(); FX.aplicar(n?.ajustes?.efectos);
+  FX.fondo(n?.ajustes?.efectos, { ...t, fondo });
   document.body.style.backgroundImage = ''; document.body.style.backgroundSize = '';
   if (t.imagen_fondo === 'foto') { const velo = f ? 'rgba(0,0,0,.6),rgba(0,0,0,.6)' : 'rgba(255,255,255,.82),rgba(255,255,255,.82)'; document.body.style.backgroundImage = `linear-gradient(${velo}),` + (t.foto_fondo ? `url(${JSON.stringify(t.foto_fondo)})` : `repeating-linear-gradient(135deg,${acento}33 0 6px,transparent 6px 12px)`); document.body.style.backgroundSize = t.foto_fondo ? 'cover' : ''; }
   if (t.imagen_fondo === 'patron') { document.body.style.backgroundImage = `radial-gradient(${f ? 'rgba(255,255,255,.08)' : 'rgba(21,23,28,.07)'} 1px, transparent 1.5px)`; document.body.style.backgroundSize = '14px 14px'; }
@@ -122,17 +123,9 @@ function logo(n, clase = 'logo') {
   return d;
 }
 function efectoVenta() {
-  const ef = E.negocio?.ajustes?.efectos || {};
-  if (ef.nivel === 'ninguno') return;
-  if (ef.confeti !== false && ef.nivel === 'llamativos') {
-    const caja = document.getElementById('confeti'), t = E.negocio.tema || {}, col = [t.acento || '#E8B04B', t.boton || '#0B1F3A', '#7FC8A9', '#F2A7C3'];
-    for (let i = 0; i < 36; i++) { const p = el('i'); p.style.left = Math.random() * 100 + '%'; p.style.background = col[i % col.length]; p.style.setProperty('--dx', (Math.random() * 160 - 80) + 'px'); p.style.animationDelay = Math.random() * 0.3 + 's'; caja.append(p); setTimeout(() => p.remove(), 1800); }
-  }
-  if (ef.sonidos !== false) try {
-    const ac = (efectoVenta.ac ||= new (window.AudioContext || window.webkitAudioContext)());
-    if (ac.state === 'suspended') ac.resume();
-    [[1318.5, 0], [1760, 0.09]].forEach(([fr, t]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = fr; g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.35); o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.4); });
-  } catch { /* sin audio */ }
+  const t = E.negocio?.tema || {};
+  FX.sonar('cobrar', E.negocio?.ajustes?.efectos);
+  FX.celebrar(E.negocio?.ajustes?.efectos, [t.acento || '#E8B04B', t.boton || '#0B1F3A', '#7FC8A9', '#F2A7C3']);
 }
 
 // ---------- Arranque ----------
@@ -281,7 +274,9 @@ function pMas(c) {
 }
 const texto = (k) => E.negocio?.textos?.[k] || PANTALLAS[k].nombre;
 const puedeEscribir = () => ['activo', 'en_gracia'].includes(E.negocio.estado);
-function ir(p) { E.pantalla = p; E.busca = ''; history.replaceState(null, '', '#p=' + p); pintarApp(); window.scrollTo(0, 0); }
+function ir(p) {
+  if (E.pantalla === 'ajustes' && p !== 'ajustes') aplicarTema(E.negocio);   // quita la vista previa de efectos que no se guardó
+  E.pantalla = p; E.busca = ''; history.replaceState(null, '', '#p=' + p); pintarApp(); window.scrollTo(0, 0); }
 
 function pintarApp() {
   const n = E.negocio, estilo = n.estilo || 'tarjetas', pos = n.disposicion?.menu || 'abajo';
@@ -294,7 +289,7 @@ function pintarApp() {
   ]);
   const bandas = [el('div', { id: 'bandas' })];
 
-  const contenido = el('main', { class: 'contenido', id: 'contenido' });
+  const contenido = el('main', { class: 'contenido pantalla-' + E.pantalla, id: 'contenido' });
   const menu = conMenu && (estilo === 'clasico' || E.pantalla !== 'inicio') ? el('nav', { class: 'menu ' + posMenu, 'aria-label': 'Menú' },
     enMenu().map((k) => el('button', { 'aria-current': (E.pantalla === k || (k === 'mas' && PANTALLAS[E.pantalla]?.extra)) ? 'page' : null, on: () => ir(k) }, [icono(PANTALLAS[k].icono), texto(k)]))) : null;
 
@@ -303,7 +298,14 @@ function pintarApp() {
   if (menu && posMenu === 'arriba') partes.push(menu);
   partes.push(cuerpo);
   if (menu && posMenu === 'abajo') partes.push(menu);
-  raiz.replaceChildren(el('div', { class: 'app' + (menu && posMenu === 'abajo' ? ' con-menu-abajo' : '') }, partes));
+  // En computadora: menú lateral fijo con la marca (en el celular no se ve)
+  const lateral = el('nav', { class: 'lateral', 'aria-label': 'Menú principal' }, [
+    el('div', { class: 'marca' }, [logo(n, 'logo chico'), el('div', {}, [el('strong', { text: n.nombre }), el('small', { text: new Date().toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' }) })])]),
+    ...enMenu().map((k) => el('button', { 'aria-current': (E.pantalla === k || (k === 'mas' && PANTALLAS[E.pantalla]?.extra)) ? 'page' : null, on: () => ir(k) }, [icono(PANTALLAS[k].icono, 20), texto(k)])),
+    el('div', { style: 'flex:1' }),
+    !enMenu().includes('ajustes') ? el('button', { 'aria-current': E.pantalla === 'ajustes' ? 'page' : null, on: () => ir('ajustes') }, [icono('ajustes', 20), texto('ajustes')]) : null
+  ]);
+  raiz.replaceChildren(el('div', { class: 'app estilo-' + estilo + (menu && posMenu === 'abajo' ? ' con-menu-abajo' : '') }, [lateral, el('div', { class: 'columna' }, partes)]));
   pintarBandas();
   PANTALLAS[E.pantalla].pintar(contenido);
   window.KnovaOrbe?.montarTodos(document);
@@ -428,6 +430,7 @@ const negativoPermitido = () => E.negocio?.ajustes?.permitir_stock_negativo === 
 function hayPara(id, cantidad) {
   if (negativoPermitido() || cantidad <= (E.stock[id] || 0)) return true;
   const p = E.productos.find((x) => x.id === id);
+  FX.sonar('error', E.negocio?.ajustes?.efectos);
   aviso((E.stock[id] || 0) <= 0 ? `${p?.nombre || 'Ese producto'} está agotado` : `Solo quedan ${fmtCant(E.stock[id])} de ${p?.nombre || 'ese producto'}`);
   return false;
 }
@@ -435,6 +438,7 @@ function agregar(p) {
   const i = E.carrito.find((x) => x.id === p.id);
   if (!hayPara(p.id, (i ? i.cantidad : 0) + 1)) return false;
   if (i) i.cantidad += 1; else E.carrito.push({ id: p.id, nombre: p.nombre, precio: Number(p.precio), cantidad: 1 });
+  FX.sonar('agregar', E.negocio?.ajustes?.efectos);
   return true;
 }
 async function pVender(c) {
@@ -463,10 +467,18 @@ async function pVender(c) {
   c.append(carrito);
   function pintarCarrito() {
     const total = E.carrito.reduce((t, i) => t + i.precio * i.cantidad, 0), piezas = E.carrito.reduce((t, i) => t + i.cantidad, 0);
-    carrito.hidden = !E.carrito.length;
+    carrito.classList.toggle('vacia', !E.carrito.length);
+    // En computadora el carrito vive a la derecha con sus renglones; en el celular es la barra de abajo
+    const renglones = el('div', { class: 'carrito-items' }, E.carrito.length ? E.carrito.map((i) => el('div', { class: 'renglon' }, [
+      el('div', { class: 'info' }, [el('strong', { text: i.nombre }), el('span', { text: `${q(i.precio)} c/u · ${q(i.precio * i.cantidad)}` })]),
+      el('div', { class: 'cantidad' }, [
+        el('button', { 'aria-label': 'Quitar uno', on: () => { i.cantidad -= 1; if (i.cantidad <= 0) E.carrito = E.carrito.filter((x) => x !== i); pintarCarrito(); } }, '−'),
+        el('span', { text: fmtCant(i.cantidad) }),
+        el('button', { 'aria-label': 'Agregar uno', on: () => { if (!hayPara(i.id, i.cantidad + 1)) return; i.cantidad += 1; pintarCarrito(); } }, '+')])])) : [el('p', { class: 'ayuda', text: 'Toca un producto para agregarlo a la venta.' })]);
     carrito.replaceChildren(
-      el('button', { class: 'resumen', style: 'border:0;background:transparent;text-align:left;padding:0', on: () => hojaCarrito(pintarCarrito) }, [el('strong', { text: q(total) }), el('span', { text: `${fmtCant(piezas)} ${piezas === 1 ? 'producto' : 'productos'} · ver detalle` })]),
-      el('button', { class: 'btn cobrar', disabled: !puedeEscribir() || null, on: () => hojaCobrar(total, () => { pintarCarrito(); pintarRejilla(); }) }, 'Cobrar'));
+      el('h3', { class: 'carrito-titulo', text: 'Venta actual' }), renglones,
+      el('button', { class: 'resumen', style: 'border:0;background:transparent;text-align:left;padding:0', on: () => E.carrito.length && hojaCarrito(pintarCarrito) }, [el('strong', { text: q(total) }), el('span', { text: `${fmtCant(piezas)} ${piezas === 1 ? 'producto' : 'productos'} · ver detalle` })]),
+      el('button', { class: 'btn cobrar', disabled: (!puedeEscribir() || !E.carrito.length) || null, on: () => hojaCobrar(total, () => { pintarCarrito(); pintarRejilla(); }) }, 'Cobrar'));
   }
   pintarCarrito();
 }
@@ -690,17 +702,197 @@ function hojaCliente(x, alGuardar) {
 
 // ---------- Ajustes ----------
 function pAjustes(c) {
-  const n = E.negocio;
+  const n = E.negocio, dueno = E.rol === 'dueno';
   const estados = { activo: ['ok', 'Activa'], en_gracia: ['alerta', 'Pago pendiente'], suspendido: ['mal', 'Solo lectura'] };
   const [cls, txt] = estados[n.estado] || ['', n.estado];
   c.append(
     el('div', { class: 'renglon' }, [logo(n, 'logo chico'), el('div', { class: 'info' }, [el('strong', { text: n.nombre }), el('span', { text: `app.knovagt.com/?n=${n.slug}` })]), el('span', { class: 'chip ' + cls, text: txt })]),
-    el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: 'Tu cuenta' }), el('span', { text: `${E.sesion.user.email} · ${E.rol === 'dueno' ? 'Dueño' : E.rol === 'encargado' ? 'Encargado' : 'Empleado'}` })])]),
-    el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: 'Módulos activos' }), el('span', { text: E.modulos.join(', ') || 'Ninguno' })])]),
-    el('p', { class: 'ayuda', text: 'Pronto: cambiar colores, orden de tarjetas, usuarios con PIN y sucursales desde aquí.' }),
+    el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: 'Tu cuenta' }), el('span', { text: `${E.sesion.user.email} · ${dueno ? 'Dueño' : E.rol === 'encargado' ? 'Encargado' : 'Empleado'}` })])]),
+    seccionInstalar(),
+    el('h2', { text: 'Módulos' }),
+    el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: `${E.modulos.length} activos` }), el('span', { text: E.modulos.map(nombreModulo).join(', ') || 'Ninguno' })])]),
+    dueno ? el('button', { class: 'btn acento ancho', on: () => tiendaModulos(), text: 'Agregar módulos a mi app' }) : null,
+    dueno ? seccionMarca() : null,
+    dueno ? seccionEfectos() : null,
     PAGO.whatsapp ? el('a', { class: 'btn sec ancho', href: `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent('Hola, necesito ayuda con mi app ' + n.slug)}`, target: '_blank', rel: 'noopener', text: 'Pedir ayuda por WhatsApp' }) : null,
     el('button', { class: 'btn peligro ancho', on: salir, text: 'Cerrar sesión' })
   );
+}
+
+// ---------- Instalar la app (PWA) ----------
+let promptInstalar = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); promptInstalar = e; document.querySelectorAll('[data-instalar]').forEach((b) => { b.hidden = false; }); });
+window.addEventListener('appinstalled', () => { promptInstalar = null; aviso('¡Listo! Ya tienes la app en tu pantalla de inicio'); });
+function seccionInstalar() {
+  const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const caja = el('section', { class: 'panel instalar' }, [el('h2', { text: 'Instalar en tu celular' })]);
+  if (instalada) { caja.append(el('p', { class: 'ayuda', text: '✓ Ya la estás usando como app instalada.' })); return caja; }
+  caja.append(el('p', { class: 'ayuda', text: 'Tenla en tu pantalla de inicio como cualquier app: abre a pantalla completa y funciona sin internet.' }));
+  const boton = el('button', { class: 'btn acento ancho', 'data-instalar': '', hidden: !promptInstalar || null, text: 'Instalar app' });
+  boton.addEventListener('click', async () => {
+    if (!promptInstalar) return;
+    promptInstalar.prompt();
+    const r = await promptInstalar.userChoice.catch(() => null);
+    if (r?.outcome === 'accepted') { promptInstalar = null; boton.hidden = true; }
+  });
+  caja.append(boton);
+  const pasos = ios
+    ? ['En Safari, toca el botón Compartir (el cuadro con la flecha hacia arriba).', 'Elige "Agregar a pantalla de inicio".', 'Toca "Agregar". Tu app aparece con su logo.']
+    : ['Abre el menú del navegador (los tres puntos ⋮).', 'Elige "Instalar app" o "Agregar a pantalla de inicio".', 'Confirma. Tu app aparece con su logo.'];
+  caja.append(el('details', { class: 'pasos-instalar', open: (ios || !promptInstalar) || null }, [el('summary', { text: ios ? 'Cómo instalarla en iPhone' : 'Si no aparece el botón' }),
+    el('ol', {}, pasos.map((p) => el('li', { text: p })))]));
+  return caja;
+}
+
+// ---------- Tienda de módulos ----------
+function nombreModulo(id) { const k = Object.keys(PANTALLAS).find((x) => PANTALLAS[x].modulo === id); return k ? PANTALLAS[k].nombre : (TIENDA.cache?.find((m) => m.id === id)?.nombre || id); }
+const TIENDA = { cache: null };
+async function tiendaModulos() {
+  const lista = el('div', { class: 'lista' }, [el('div', { class: 'vacio', text: 'Cargando módulos…' })]);
+  const cerrar = hoja('Agregar módulos', [el('p', { class: 'ayuda', text: 'Elige lo que quieres sumar a tu app. Te decimos cómo pagar y se activa en cuanto lo confirmemos.' }), lista]);
+  const [m, sol] = await Promise.all([sb.from('modulos').select('id,nombre,cobro,precio').order('precio'), sb.from('solicitudes').select('referencia,estado').eq('tipo', 'modulo').in('estado', ['nueva', 'en_proceso'])]);
+  if (m.error) { lista.replaceChildren(el('p', { class: 'error', text: mensajeError(m.error) })); return; }
+  TIENDA.cache = m.data;
+  const pedidos = new Set((sol.data || []).map((x) => x.referencia));
+  const faltan = m.data.filter((x) => !E.modulos.includes(x.id) && x.cobro !== 'incluido');
+  if (!faltan.length) { lista.replaceChildren(el('div', { class: 'vacio', text: '¡Ya tienes todos los módulos!' })); return; }
+  lista.replaceChildren(...faltan.map((x) => {
+    const k = Object.keys(PANTALLAS).find((y) => PANTALLAS[y].modulo === x.id);
+    const precio = x.cobro === 'mensual' ? `${q(x.precio)} al mes` : `${q(x.precio)} una vez`;
+    const pedido = pedidos.has(x.id);
+    return el('div', { class: 'renglon modulo-tienda' }, [
+      icono(k ? PANTALLAS[k].icono : 'mas', 24),
+      el('div', { class: 'info' }, [el('strong', { text: x.nombre }), el('span', { text: (k ? PANTALLAS[k].desc + ' · ' : '') + precio })]),
+      pedido ? el('span', { class: 'chip alerta', text: 'Pedido' }) : el('button', { class: 'btn', style: 'height:40px', text: 'Lo quiero', on: () => { cerrar(); pedirModulo(x, precio); } })]);
+  }));
+}
+function pedirModulo(m, precio) {
+  const err = el('p', { class: 'error', hidden: true });
+  const b = el('button', { class: 'btn acento ancho', text: `Pedir ${m.nombre}` });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    const { error } = await sb.rpc('solicitar', { p_tipo: 'modulo', p_referencia: m.id, p_detalle: `Quiere ${m.nombre} (${precio})` });
+    b.disabled = false;
+    if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
+    cerrar(); hojaPagoModulo(m, precio);
+  });
+  const cerrar = hoja(m.nombre, [el('p', { class: 'total-grande', text: precio }), el('p', { class: 'ayuda', text: 'Al pedirlo te mostramos cómo pagar. Lo activamos en cuanto confirmemos tu pago y te avisamos.' }), err, b]);
+}
+function hojaPagoModulo(m, precio) {
+  const tr = PAGO.transferencia || {};
+  const msj = `Hola, pedí el módulo ${m.nombre} (${precio}) para mi app ${E.negocio.slug}. Te mando el comprobante.`;
+  hoja('¡Pedido!', [
+    el('p', { text: `Paga ${precio} y mándanos el comprobante. Activamos ${m.nombre} en cuanto lo confirmemos.` }),
+    tr.cuenta ? el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: `${tr.banco} · ${tr.tipo}` }), el('span', { text: `Cuenta ${tr.cuenta}${tr.nombre ? ' · ' + tr.nombre : ''}` })])]) : null,
+    PAGO.enlaceTarjeta ? el('a', { class: 'btn sec ancho', href: PAGO.enlaceTarjeta, target: '_blank', rel: 'noopener', text: 'Pagar con tarjeta' }) : null,
+    PAGO.whatsapp ? el('a', { class: 'btn acento ancho', href: `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent(msj)}`, target: '_blank', rel: 'noopener', text: 'Mandar comprobante por WhatsApp' }) : null
+  ]);
+}
+
+// ---------- Efectos (el dueño los elige uno por uno) ----------
+// ---------- Tu marca: logo y fondo a gusto del dueño ----------
+function comprimirImagen(archivo, lado, calidad) {
+  return new Promise((ok, mal) => {
+    if (!archivo) return mal(new Error('sin archivo'));
+    if (archivo.size > 12 * 1024 * 1024) return mal(new Error('Esa imagen pesa más de 12 MB. Prueba con otra.'));
+    const img = new Image(), url = URL.createObjectURL(archivo);
+    img.onload = () => {
+      const k = Math.min(1, lado / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k) || lado; cv.height = Math.round(img.height * k) || lado;
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      let d = cv.toDataURL('image/webp', calidad); if (!d.startsWith('data:image/webp')) d = cv.toDataURL('image/jpeg', calidad);
+      URL.revokeObjectURL(url); ok(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No pudimos abrir esa imagen.')); };
+    img.src = url;
+  });
+}
+const FONDOS_COLOR = ['#F6F5F2', '#FFFFFF', '#FFF7EC', '#EEF4F0', '#EDF2FA', '#F7EEF3', '#1E2127', '#0B1F3A'];
+function seccionMarca() {
+  const t = structuredClone(E.negocio.tema || {});
+  const vista = el('div', { class: 'marca-vista' });
+  const vivo = () => {
+    aplicarTema({ ...E.negocio, tema: t });
+    vista.replaceChildren(logo({ ...E.negocio, tema: t }, 'logo grande'), el('div', { class: 'info' }, [el('strong', { text: E.negocio.nombre }), el('span', { text: t.logo ? 'Tu logo' : 'Iniciales (sin logo)' })]));
+  };
+  const elegirArchivo = (alElegir) => { const i = el('input', { type: 'file', accept: 'image/*', hidden: true }); i.addEventListener('change', () => { if (i.files[0]) alElegir(i.files[0]); i.remove(); }); document.body.append(i); i.click(); };
+  const subirLogo = () => elegirArchivo(async (f) => { try { t.logo = await comprimirImagen(f, 256, 0.85); vivo(); } catch (e) { aviso(e.message); } });
+  const colores = el('div', { class: 'muestras' });
+  const pintarColores = () => colores.replaceChildren(...FONDOS_COLOR.map((c) => {
+    const b = el('button', { type: 'button', class: 'muestra', 'aria-label': 'Fondo ' + c, 'aria-pressed': String((t.fondo || '#F6F5F2').toLowerCase() === c.toLowerCase()) });
+    b.style.background = c; b.addEventListener('click', () => { t.fondo = c; pintarColores(); vivo(); }); return b;
+  }), (() => { const i = el('input', { type: 'color', 'aria-label': 'Otro color', value: t.fondo || '#F6F5F2', class: 'muestra otro' }); i.addEventListener('input', () => { t.fondo = i.value; vivo(); }); i.addEventListener('change', pintarColores); return i; })());
+  const tipos = el('div', { class: 'filtros' });
+  const pintarTipos = () => tipos.replaceChildren(...[['liso', 'Liso'], ['patron', 'Puntos'], ['foto', t.foto_fondo ? 'Mi foto' : 'Subir foto']].map(([id, txt]) => {
+    const b = el('button', { type: 'button', 'aria-pressed': String((t.imagen_fondo || 'liso') === id), text: txt });
+    b.addEventListener('click', () => {
+      if (id === 'foto' && !t.foto_fondo) return subirFoto();
+      t.imagen_fondo = id; pintarTipos(); vivo();
+    });
+    return b;
+  }));
+  const subirFoto = () => elegirArchivo(async (f) => {
+    try { t.foto_fondo = await comprimirImagen(f, 1100, 0.6); t.imagen_fondo = 'foto'; pintarTipos(); vivo(); }
+    catch (e) { aviso(e.message); }
+  });
+  const guardar = el('button', { class: 'btn acento', text: 'Guardar mi marca', on: async () => {
+    if (JSON.stringify(t).length > 900000) return aviso('Las imágenes pesan demasiado. Prueba con otras más pequeñas.');
+    guardar.disabled = true;
+    const { error } = await sb.rpc('actualizar_personalizacion', { p_tema: t, p_textos: null, p_ajustes: null });
+    guardar.disabled = false;
+    if (error) return aviso(mensajeError(error));
+    E.negocio.tema = structuredClone(t);
+    guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol });
+    aviso('Listo, tu app ya tiene tu logo y tu fondo'); pintarApp();
+  } });
+  pintarColores(); pintarTipos(); vivo();
+  return el('section', { class: 'panel marca' }, [
+    el('h2', { text: 'Tu marca' }),
+    vista,
+    el('div', { class: 'fila-botones' }, [el('button', { type: 'button', class: 'btn sec', text: t.logo ? 'Cambiar logo' : 'Subir logo', on: subirLogo }), el('button', { type: 'button', class: 'btn sec', text: 'Usar iniciales', on: () => { delete t.logo; vivo(); } })]),
+    el('strong', { class: 'sub', text: 'Color de fondo' }), colores,
+    el('strong', { class: 'sub', text: 'Imagen de fondo' }), tipos,
+    t.foto_fondo ? el('button', { type: 'button', class: 'btn sec', text: 'Cambiar foto de fondo', on: subirFoto }) : null,
+    el('div', { class: 'fila-botones' }, [el('button', { type: 'button', class: 'btn sec', text: 'Deshacer', on: () => { Object.keys(t).forEach((k) => delete t[k]); Object.assign(t, structuredClone(E.negocio.tema || {})); pintarColores(); pintarTipos(); vivo(); } }), guardar])
+  ]);
+}
+function seccionEfectos() {
+  const ef = structuredClone(FX.normalizar(E.negocio.ajustes?.efectos));
+  const t = E.negocio.tema || {};
+  const interruptor = (txt, valor, alCambiar) => { const i = el('input', { type: 'checkbox' }); i.checked = !!valor; i.addEventListener('change', () => alCambiar(i.checked)); return el('label', { class: 'interruptor' }, [el('span', { text: txt }), i]); };
+  const elegir = (opciones, valor, alCambiar) => el('div', { class: 'filtros' }, opciones.map(([id, txt]) => { const b = el('button', { type: 'button', 'aria-pressed': String(id === valor), text: txt }); b.addEventListener('click', () => { b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); alCambiar(id); }); return b; }));
+  const vivo = () => { FX.aplicar(ef); FX.fondo(ef, { ...t, fondo: t.fondo || '#F6F5F2' }); };
+  const volumen = el('input', { type: 'range', min: '0', max: '1', step: '0.1', value: String(ef.sonidos.volumen), 'aria-label': 'Volumen' });
+  volumen.addEventListener('change', () => { ef.sonidos.volumen = Number(volumen.value); FX.sonar('cobrar', ef); });
+  const guardar = el('button', { class: 'btn ancho', text: 'Guardar efectos' });
+  guardar.addEventListener('click', async () => {
+    guardar.disabled = true;
+    const ajustes = { ...(E.negocio.ajustes || {}), efectos: structuredClone(ef) };
+    const { error } = await sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: null, p_ajustes: ajustes });
+    guardar.disabled = false;
+    if (error) return aviso(mensajeError(error));
+    E.negocio.ajustes = ajustes; aviso('Efectos guardados');
+    guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol });   // que sin internet también abra con estos efectos
+  });
+  return el('section', { class: 'panel efectos' }, [
+    el('h2', { text: 'Efectos' }),
+    el('h3', { text: 'Sonidos' }),
+    interruptor('Al agregar un producto', ef.sonidos.agregar, (v) => { ef.sonidos.agregar = v; v && FX.sonar('agregar', ef); }),
+    interruptor('Al cobrar', ef.sonidos.cobrar, (v) => { ef.sonidos.cobrar = v; v && FX.sonar('cobrar', ef); }),
+    interruptor('Cuando algo sale mal', ef.sonidos.error, (v) => { ef.sonidos.error = v; v && FX.sonar('error', ef); }),
+    el('label', { class: 'campo' }, ['Volumen', volumen]),
+    el('h3', { text: 'Animaciones' }),
+    elegir(FX.OPCIONES.velocidad, ef.animaciones.velocidad, (v) => { ef.animaciones.velocidad = v; vivo(); }),
+    interruptor('Las pantallas entran con movimiento', ef.animaciones.entrada, (v) => { ef.animaciones.entrada = v; vivo(); }),
+    interruptor('Los botones reaccionan al tocarlos', ef.animaciones.toque, (v) => { ef.animaciones.toque = v; vivo(); }),
+    el('h3', { text: 'Al cerrar una venta' }),
+    elegir(FX.OPCIONES.celebracion, ef.celebracion.tipo, (v) => { ef.celebracion.tipo = v; FX.celebrar(ef, [t.acento || '#E8B04B', t.boton || '#0B1F3A', '#7FC8A9', '#F2A7C3']); }),
+    interruptor('Vibrar el celular', ef.celebracion.vibracion, (v) => { ef.celebracion.vibracion = v; }),
+    el('h3', { text: 'Fondo' }),
+    elegir(FX.OPCIONES.fondo, ef.fondo.tipo, (v) => { ef.fondo.tipo = v; vivo(); }),
+    el('div', { class: 'fila2' }, [el('button', { class: 'btn sec', text: 'Probar una venta', on: () => { FX.sonar('cobrar', ef); FX.celebrar(ef, [t.acento || '#E8B04B', t.boton || '#0B1F3A', '#7FC8A9', '#F2A7C3']); } }), guardar])
+  ]);
 }
 
 // ---------- Eventos globales ----------
