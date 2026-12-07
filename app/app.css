@@ -163,3 +163,78 @@ textarea{border:1px solid #D9D6CE;border-radius:12px;padding:10px 14px;font-size
 .msj.yo{background:var(--boton);color:var(--tinta-boton);align-self:flex-end}
 .contenido h2:not(:first-child){margin-top:22px}
 .barra{max-width:56px}
+
+/* ---------- Carrito: en el celular barra abajo ---------- */
+.carrito.vacia{display:none}
+.carrito-titulo,.carrito-items{display:none}
+
+/* ---------- Computadora ---------- */
+.lateral{display:none}
+.columna{display:flex;flex-direction:column;min-height:100vh;min-width:0}
+@media (min-width:1024px){
+  .app{display:grid;grid-template-columns:252px minmax(0,1fr)}
+  .lateral{display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--menu);color:var(--tinta-menu);padding:22px 14px}
+  .lateral .marca{display:flex;align-items:center;gap:12px;padding:4px 8px 22px}
+  .lateral .marca strong{display:block;font-size:17px;line-height:1.2}
+  .lateral .marca small{font-size:12px;opacity:.7;display:block}
+  .lateral .logo.chico{width:44px;height:44px;border-radius:12px;font-size:16px}
+  .lateral button{display:flex;align-items:center;gap:12px;border:0;background:transparent;color:inherit;opacity:.72;padding:12px 14px;border-radius:12px;font-weight:700;font-size:15px;text-align:left;transition:background .15s,opacity .15s}
+  .lateral button:hover{opacity:1;background:rgba(255,255,255,.08)}
+  .lateral button[aria-current="page"]{opacity:1;background:rgba(255,255,255,.14);box-shadow:inset 3px 0 0 var(--acento)}
+  .columna .menu{display:none}
+  .cabeza{background:color-mix(in srgb,var(--fondo) 88%,transparent);color:var(--tinta);backdrop-filter:blur(10px);border-bottom:1px solid var(--borde);padding:18px 36px}
+  .cabeza .logo.chico{display:none}
+  .cabeza strong{font-size:22px}.cabeza small{font-size:13px;display:block}
+  .cabeza .icono-btn{background:var(--tarjeta);color:var(--tinta)}
+  .contenido{max-width:1240px;margin:0;padding:28px 36px 48px;gap:18px}
+  .app.con-menu-abajo .contenido{padding-bottom:48px}
+  .tarjetas{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:156px;gap:16px}
+  .tarjeta-modulo{padding:20px;transition:transform .15s,box-shadow .15s}
+  .tarjeta-modulo:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.08)}
+  .tarjeta-modulo strong{font-size:19px}.tarjeta-modulo span{font-size:13px}
+  .cifras{gap:16px}
+  .productos-venta{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px}
+  .prod{min-height:112px;padding:14px;transition:transform .12s,box-shadow .12s}
+  .prod:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.07)}
+  /* Vender: el carrito vive a la derecha */
+  .contenido.pantalla-vender{max-width:none;padding-right:400px}
+  .carrito,.carrito.vacia{display:flex;position:fixed;left:auto;right:24px;top:96px;bottom:24px;width:352px;flex-direction:column;align-items:stretch;gap:12px;border:1px solid var(--borde);border-radius:22px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.08)}
+  .carrito-titulo{display:block;margin:0;font-size:18px}
+  .carrito-items{display:flex;flex-direction:column;gap:8px;flex:1;overflow-y:auto;margin:0 -4px;padding:0 4px}
+  .carrito-items .renglon{padding:10px 12px}
+  .carrito .resumen{flex:0}
+  .carrito .resumen strong{font-size:28px}
+  .carrito .cobrar{height:56px;font-size:17px}
+  .hoja{max-width:600px}
+  /* Estilo buscador: todo más amplio */
+  .estilo-buscador .contenido{max-width:1100px}
+}
+@media (min-width:1500px){.app{grid-template-columns:272px minmax(0,1fr)}.contenido{padding-left:48px;padding-right:48px}}
+
+/* ---------- Ajustes: efectos, instalar, tienda ---------- */
+.panel h3{margin:8px 0 0;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--suave)}
+.interruptor{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--borde);font-weight:600}
+.interruptor input{appearance:none;width:48px;height:28px;border-radius:999px;background:var(--borde);position:relative;flex:none;cursor:pointer;transition:background .2s}
+.interruptor input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.interruptor input:checked{background:var(--boton)}
+.interruptor input:checked::after{transform:translateX(20px)}
+input[type=range]{width:100%;accent-color:var(--boton)}
+.pasos-instalar summary{cursor:pointer;font-weight:700}
+.pasos-instalar ol{margin:8px 0 0;padding-left:20px;line-height:1.6;color:var(--suave);font-size:14px}
+.modulo-tienda svg{flex:none;color:var(--boton)}
+.panel .filtros{flex-wrap:wrap;overflow:visible}
+.lateral .marca small::first-letter,.cabeza small::first-letter{text-transform:uppercase}
+.contenido .panel + h2{margin-top:8px}
+/* Tu marca (Ajustes) */
+.marca-vista{display:flex;align-items:center;gap:14px}
+.marca-vista .logo.grande{width:64px;height:64px;border-radius:16px;font-size:22px;background-size:contain;background-repeat:no-repeat;background-position:center;display:grid;place-items:center;background-color:var(--boton);color:var(--tinta-boton);font-weight:800;flex:none}
+.marca-vista .info{display:flex;flex-direction:column}
+.marca-vista .info span{font-size:13px;color:var(--suave)}
+.panel .sub{font-size:14px}
+.muestras{display:flex;flex-wrap:wrap;gap:10px}
+.muestras .muestra{width:40px;height:40px;border-radius:50%;border:1px solid var(--borde);cursor:pointer;padding:0}
+.muestras .muestra[aria-pressed="true"]{box-shadow:0 0 0 3px var(--tarjeta),0 0 0 5px var(--boton)}
+.muestras input.muestra{appearance:none;-webkit-appearance:none;background:conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)}
+.muestras input.muestra::-webkit-color-swatch-wrapper{padding:0}.muestras input.muestra::-webkit-color-swatch{border:none;border-radius:50%;opacity:0}
+.fila-botones{display:flex;gap:10px}
+.fila-botones .btn{flex:1}
