@@ -2,6 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PAGO } from '../js/config.js';
 import { modulosBase, escanear } from './modulos1.js';
 import { modulosExtra } from './modulos2.js';
+import { modulosNuevos } from './modulos3.js';
 import * as FX from '../js/efectos.js';
 
 // KNOVA · app de los clientes (v1)
@@ -80,7 +81,7 @@ async function sincronizar() {
   sincronizando = true; pintarBandas();
   let subidas = 0;
   try { for (const v of pendientes) {
-    const { error } = await sb.rpc('registrar_venta', { p_items: v.items.map(({ nombre, ...i }) => i), p_pagos: v.pagos, p_id: v.id, p_nit: v.nit, p_offline: true, p_creado_en: v.creado_en, p_cliente_id: v.cliente_id || null });
+    const { error } = await sb.rpc('registrar_venta', { p_items: v.items.map(({ nombre, ...i }) => i), p_pagos: v.pagos, p_id: v.id, p_nit: v.nit, p_offline: true, p_creado_en: v.creado_en, p_cliente_id: v.cliente_id || null, p_descuento: v.descuento || 0 });
     if (error && esRed(error)) break;
     const resto = cola().map((x) => x.id === v.id ? (error ? { ...x, error: mensajeError(error) } : null) : x).filter(Boolean);
     guardarCola(resto);
@@ -507,8 +508,22 @@ function hojaCarrito(alCambiar) {
   const cerrar = hoja('Tu venta', [lista, el('button', { class: 'btn sec ancho', on: () => { E.carrito = []; alCambiar(); cerrar(); }, text: 'Vaciar venta' })]);
   pintar();
 }
-function hojaCobrar(total, alTerminar) {
-  let metodo = 'efectivo';
+function hojaCobrar(subtotal, alTerminar) {
+  let metodo = 'efectivo', descuento = 0, total = subtotal;
+  const conDesc = E.modulos.includes('descuentos'), conApartado = E.modulos.includes('por_cobrar');
+  const totalTxt = el('p', { class: 'total-grande', text: q(total) });
+  const anticipo = el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', placeholder: 'Q0.00' });
+  const campoAnt = el('label', { class: 'campo', hidden: true }, ['Anticipo (lo que deja hoy)', anticipo]);
+  const fijarDesc = (d) => { descuento = Math.min(Math.max(0, Math.round(d * 100) / 100), subtotal); total = subtotal - descuento; totalTxt.textContent = descuento ? `${q(total)}` : q(total); notaDesc.textContent = descuento ? `Subtotal ${q(subtotal)} · descuento ${q(descuento)}` : ''; recibido.placeholder = q(total); recibido.dispatchEvent(new Event('input')); };
+  const notaDesc = el('p', { class: 'ayuda', style: 'text-align:center' });
+  let promoSel = 'ninguno';
+  const promos = el('div', { class: 'metodos' });
+  const libre = el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', placeholder: 'Otro descuento en Q', style: 'flex:1;min-width:120px' });
+  const pintarPromos = () => promos.replaceChildren(
+    el('button', { type: 'button', 'aria-pressed': String(promoSel === 'ninguno'), on: () => { promoSel = 'ninguno'; libre.value = ''; fijarDesc(0); pintarPromos(); } }, 'Sin descuento'),
+    ...(E.negocio.ajustes?.descuentos?.promos || []).map((p, i) => el('button', { type: 'button', 'aria-pressed': String(promoSel === i), on: () => { promoSel = i; libre.value = ''; fijarDesc(p.tipo === 'pct' ? subtotal * p.valor / 100 : p.valor); pintarPromos(); } }, p.nombre)),
+    libre);
+  libre.addEventListener('input', () => { promoSel = 'libre'; fijarDesc(Number(libre.value) || 0); pintarPromos(); libre.focus(); });
   const metodos = el('div', { class: 'metodos' });
   const recibido = el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', placeholder: q(total) });
   const vuelto = el('p', { class: 'ayuda', style: 'text-align:center;font-size:15px' });
@@ -520,8 +535,8 @@ function hojaCobrar(total, alTerminar) {
   const cliente = E.modulos.includes('clientes') ? el('select', {}, [el('option', { value: '', text: 'Sin cliente' })]) : null;
   if (cliente) cargarClientes().then(() => { cliente.append(...E.clientes.map((x) => el('option', { value: x.id, text: x.nombre }))); }).catch(() => {});
   cliente?.addEventListener('change', () => { const x = E.clientes.find((y) => y.id === cliente.value); if (x?.nit) nit.value = x.nit; });
-  const pintarMetodos = () => metodos.replaceChildren(...[['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia'], ['credito', 'Al crédito']].map(([id, n]) =>
-    el('button', { type: 'button', 'aria-pressed': String(metodo === id), on: () => { metodo = id; campoRec.hidden = metodo !== 'efectivo'; pintarMetodos(); } }, n)));
+  const pintarMetodos = () => metodos.replaceChildren(...[['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia'], ['credito', 'Al crédito'], ...(conApartado ? [['apartado', 'Apartado']] : [])].map(([id, n]) =>
+    el('button', { type: 'button', 'aria-pressed': String(metodo === id), on: () => { metodo = id; campoRec.hidden = metodo !== 'efectivo'; campoAnt.hidden = metodo !== 'apartado'; pintarMetodos(); } }, n)));
   recibido.addEventListener('input', () => { const r = Number(recibido.value); vuelto.textContent = r >= total ? `Vuelto: ${q(r - total)}` : ''; });
   pintarMetodos();
   const btn = el('button', { class: 'btn acento ancho', text: 'Confirmar cobro' });
@@ -530,13 +545,15 @@ function hojaCobrar(total, alTerminar) {
     const venta = {
       id: crypto.randomUUID(), creado_en: new Date().toISOString(), total: Number(total.toFixed(2)), nit: nit.value.trim() || 'CF',
       items: E.carrito.map((i) => ({ producto_id: i.id, cantidad: i.cantidad, precio: i.precio, nombre: i.nombre })),
-      pagos: metodo === 'credito' ? [] : [{ monto: Number(total.toFixed(2)), metodo }],
-      cliente_id: cliente?.value || null
+      pagos: metodo === 'credito' ? [] : metodo === 'apartado' ? (Number(anticipo.value) > 0 ? [{ monto: Number(Number(anticipo.value).toFixed(2)), metodo: 'efectivo' }] : []) : [{ monto: Number(total.toFixed(2)), metodo }],
+      cliente_id: cliente?.value || null, descuento: Number(descuento.toFixed(2)), tipo: metodo === 'apartado' ? 'pedido' : 'venta'
     };
+    if (metodo === 'apartado' && (!venta.cliente_id || !navigator.onLine)) { err.textContent = !navigator.onLine ? 'Para apartar necesitas internet.' : 'Para apartar elige el cliente.'; err.hidden = false; btn.disabled = false; btn.textContent = 'Confirmar cobro'; return; }
+    if (metodo === 'apartado' && Number(anticipo.value) > total) { err.textContent = 'El anticipo es mayor que el total.'; err.hidden = false; btn.disabled = false; btn.textContent = 'Confirmar cobro'; return; }
     if (metodo === 'credito' && !venta.cliente_id && cliente) { err.textContent = 'Para vender al crédito elige el cliente.'; err.hidden = false; btn.disabled = false; btn.textContent = 'Confirmar cobro'; return; }
     let sinRed = !navigator.onLine, error = null;
     if (!sinRed) {
-      ({ error } = await sb.rpc('registrar_venta', { p_items: venta.items.map(({ nombre, ...i }) => i), p_pagos: venta.pagos, p_id: venta.id, p_nit: venta.nit, p_cliente_id: venta.cliente_id }));
+      ({ error } = await sb.rpc('registrar_venta', { p_items: venta.items.map(({ nombre, ...i }) => i), p_pagos: venta.pagos, p_id: venta.id, p_nit: venta.nit, p_cliente_id: venta.cliente_id, p_descuento: venta.descuento, p_tipo: venta.tipo }));
       if (error && esRed(error)) { sinRed = true; error = null; }
     }
     btn.disabled = false; btn.textContent = 'Confirmar cobro';
@@ -553,9 +570,10 @@ function hojaCobrar(total, alTerminar) {
       const { data: saldo, error: ep } = await sb.rpc('mover_puntos', { p_cliente: venta.cliente_id, p_puntos: pts, p_motivo: 'Compra', p_venta: venta.id });
       if (!ep) extra = ` · +${pts} puntos (${saldo})`;
     }
-    cerrar(); efectoVenta(); aviso((sinRed ? 'Venta guardada sin internet: se subirá sola' : 'Venta guardada') + extra); pintarBandas(); alTerminar();
+    cerrar(); efectoVenta(); aviso((sinRed ? 'Venta guardada sin internet: se subirá sola' : venta.tipo === 'pedido' ? 'Apartado guardado' : 'Venta guardada') + extra); pintarBandas(); alTerminar();
   });
-  const cerrar = hoja('Cobrar', [el('p', { class: 'total-grande', text: q(total) }), metodos, campoRec, vuelto, cliente ? el('label', { class: 'campo' }, [conLealtad ? 'Cliente (junta puntos)' : 'Cliente', cliente]) : null, el('label', { class: 'campo' }, ['NIT del cliente', nit]), err, btn]);
+  if (conDesc) pintarPromos();
+  const cerrar = hoja('Cobrar', [totalTxt, notaDesc, conDesc ? promos : null, metodos, campoRec, campoAnt, vuelto, cliente ? el('label', { class: 'campo' }, [conLealtad ? 'Cliente (junta puntos)' : 'Cliente', cliente]) : null, el('label', { class: 'campo' }, ['NIT del cliente', nit]), err, btn]);
 }
 
 // ---------- Productos ----------
@@ -905,5 +923,5 @@ function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el
 // ---------- Módulos ----------
 const K = { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes,
   puedeEscribir, fmtCant, ir, pintarApp, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
-Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K));
+Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K), modulosNuevos(K));
 arrancar().catch(mostrarFalla);
