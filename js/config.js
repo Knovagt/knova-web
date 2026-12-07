@@ -13,6 +13,6 @@ export const PAGO = {
     banco: 'Banco Industrial',
     cuenta: '0143945095',
     tipo: 'Monetaria',
-    nombre: ''         // a nombre de quién
+    nombre: 'Pedro Rodas' // a nombre de quién
   }
 };
