@@ -408,3 +408,12 @@ h1,h2,h3,.grande,.marca strong{font-family:Archivo,system-ui,sans-serif;font-str
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.chispa,.onda{display:none}}
 @media (max-width:859px){.vista{padding-top:18px}}
+
+/* Caja de módulos: cuántos espacios llevas */
+.caja-cuenta{display:flex;flex-direction:column;gap:8px;position:sticky;top:0;z-index:2;background:#fff;padding:10px 0 8px;border-bottom:1px solid var(--linea)}
+.caja-barra{height:10px;border-radius:5px;background:#E3E8EF;overflow:hidden}
+.caja-barra i{display:block;height:100%;width:calc(var(--lleno) * 100%);background:linear-gradient(90deg,var(--oro),#E8C766);border-radius:5px;transition:width .45s cubic-bezier(.2,.8,.2,1)}
+.caja-texto{margin:0;font-size:15px;font-weight:600;color:var(--tinta)}
+.modulo .precio{color:var(--ok)}
+.modulo.cobrado .precio,.modulo[aria-pressed="false"] .precio{color:var(--tinta)}
+.modulo.cobrado{border-color:#B98A1A;box-shadow:inset 5px 0 0 #B98A1A}
