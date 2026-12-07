@@ -283,3 +283,4 @@ input[type=range]{width:100%;accent-color:var(--boton)}
 .cat-item.oculto .cat-abrir{opacity:.4}
 .cat-item.oculto .cat-nombre{color:var(--suave)}
 .cat-abrir:focus-visible,.cat-ojo:focus-visible,.chip-filtro:focus-visible{outline:2px solid var(--acento,#E8B04B);outline-offset:2px}
+.fila-acciones{display:flex;gap:8px;align-items:center}
