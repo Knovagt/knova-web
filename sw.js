@@ -1,6 +1,6 @@
 // KNOVA · trabajador de fondo: guarda la app en el teléfono para que abra y venda sin internet.
 // Los datos (Supabase) nunca se guardan aquí: la app los maneja con su propia cola.
-const VERSION = 'knova-2026-12-07d';
+const VERSION = 'knova-2026-12-07e';
 const BASE = [
   './', './index.html', './app/app.css', './app/app.js', './app/modulos1.js', './app/modulos2.js', './app/modulos3.js', './js/config.js', './js/orbe.js', './js/efectos.js',
   './manifest.webmanifest', './icono.svg',
@@ -27,6 +27,7 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET') return;
   const url = new URL(r.url);
   if (url.hostname.endsWith('supabase.co')) return;           // datos: siempre en vivo
+  if (url.hostname.endsWith('openfoodfacts.org')) return;      // nombres por código: en vivo, sin guardar
   if (r.mode === 'navigate') {                                  // páginas: primero internet, si no hay, la guardada
     e.respondWith((async () => {
       try {
