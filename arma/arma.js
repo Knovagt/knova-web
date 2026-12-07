@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, APP_URL, PAGO } from '../js/config.js';
+import * as FX from '../js/efectos.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -28,11 +29,6 @@ const ESTILOS = [
   ['tarjetas', 'Tarjetas', 'Botones grandes en la pantalla de inicio. El más fácil para el mostrador.'],
   ['buscador', 'Buscador', 'Escribes lo que necesitas y llegas directo. Moderno y rápido.']
 ];
-const EFECTOS = [
-  ['ninguno', 'Sin efectos', 'Todo quieto. Ideal para computadoras viejas.'],
-  ['suaves', 'Suaves', 'Los botones responden al tocarlos, sin distraer.'],
-  ['llamativos', 'Llamativos', 'Brillos y animaciones en lo más importante.']
-];
 const DETALLES = {
   caja: 'Abre y cierra caja por turno', sucursales: 'Más de un local', costos: 'Cuánto te cuesta cada cosa',
   cotizaciones: 'Envía precios en un toque', crm: 'Seguimiento de clientes', proveedores: 'Lo que compras y a quién',
@@ -53,21 +49,54 @@ let MODULOS = [
   ['asistente', 'Asistente con IA', 'mensual', 50], ['whatsapp', 'Avisos por WhatsApp', 'mensual', 50], ['fel', 'Factura electrónica FEL', 'mensual', 80]
 ].map(([id, nombre, cobro, precio]) => ({ id, nombre, cobro, precio }));
 let PLANES = [
-  { id: 'cloud', nombre: 'Cloud', precio_creacion: 300, precio_mensual: 150, max_usuarios: 3, plataformas: ['web', 'android'] },
-  { id: 'multi', nombre: 'Multiplataforma', precio_creacion: 300, precio_mensual: 250, max_usuarios: 8, plataformas: ['web', 'android', 'windows'] }
+  { id: 'cloud', nombre: 'Cloud', precio_creacion: 300, precio_mensual: 150, max_usuarios: 3, plataformas: ['web', 'android'],
+    modulos_incluidos: ['caja', 'codigos', 'conteo', 'mermas', 'costos', 'cotizaciones'] },
+  { id: 'multi', nombre: 'Multiplataforma', precio_creacion: 300, precio_mensual: 250, max_usuarios: 8, plataformas: ['web', 'android', 'windows'],
+    modulos_incluidos: ['caja', 'codigos', 'conteo', 'mermas', 'costos', 'cotizaciones', 'proveedores', 'lotes', 'lealtad', 'crm', 'catalogo'] }
 ];
+// El módulo clave de cada giro va de regalo (si el plan no lo trae ya)
+let REGALOS = { 'Panadería': 'recetas', 'Restaurante': 'recetas', 'Tienda': 'proveedores', 'Ferretería': 'proveedores',
+  'Ropa': 'lealtad', 'Belleza': 'lealtad', 'Distribuidora': 'crm', 'Servicios': 'servicios' };
+const planActual = () => PLANES.find((p) => p.id === s.plan) || PLANES[0];
+const delPlan = (id, plan = planActual()) => MODULOS.some((m) => m.id === id && m.cobro === 'incluido') || (plan.modulos_incluidos || []).includes(id);
+const regalo = (plan = planActual()) => { const id = REGALOS[s.rubro]; return id && !delPlan(id, plan) ? id : null; };
+const incluido = (id) => delPlan(id) || regalo() === id;
 
 // ---------- Estado ----------
 const inicial = {
   paso: 0, nombre: '', rubro: 'Panadería', logo: null, sinLogo: false,
   c: { boton: '#5A3825', menu: '#5A3825', fondo: '#F6F5F2', acento: '#E8B04B' }, fondoImg: 'liso',
-  estilo: 'tarjetas', pos: 'arriba', efecto: 'suaves', sonidos: true, confeti: true,
+  estilo: 'tarjetas', pos: 'arriba', efecto: 'suaves', sonidos: true, confeti: true, ef: { ...FX.normalizar({}), fondo: { tipo: 'aurora' } }, mudo: false, intro: false,
   plan: 'cloud', mods: { recetas: true, caja: true }, correo: '', telefono: '', enviado: false, creado: null
 };
 let s = { ...inicial, ...leer() };
 function leer() { try { return JSON.parse(localStorage.getItem(GUARDADO)) || {}; } catch { return {}; } }
 function guardar() { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch { /* sin espacio: seguimos */ } }
 function set(cambios) { s = { ...s, ...cambios }; guardar(); pintar(); }
+// Efectos elegidos (formato detallado). Los borradores viejos traen { efecto, sonidos, confeti }.
+const efx = () => (s.ef ||= FX.normalizar({ nivel: s.efecto, sonidos: s.sonidos, confeti: s.confeti }));
+function setEf(grupo, cambios) { const e = efx(); set({ ef: { ...e, [grupo]: { ...e[grupo], ...cambios } } }); }
+
+// ---------- Sonidos de la experiencia (pasos, toques) ----------
+let ctx = null;
+function tono(notas, vol = 0.07, tipo = 'sine') {
+  if (s.mudo) return;
+  try {
+    ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume();
+    notas.forEach(([f, t, d = 0.22, f2]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), a = ctx.currentTime + t;
+      o.type = tipo; o.frequency.setValueAtTime(f, a); if (f2) o.frequency.exponentialRampToValueAtTime(f2, a + d);
+      g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(vol, a + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a + d);
+      o.connect(g).connect(ctx.destination); o.start(a); o.stop(a + d + 0.05);
+    });
+  } catch { /* sin audio */ }
+}
+const SON = {
+  adelante: () => tono([[392, 0, 0.35, 784], [988, 0.12, 0.3]], 0.05, 'triangle'),
+  atras: () => tono([[660, 0, 0.3, 330]], 0.045, 'triangle'),
+  toque: () => tono([[1200, 0, 0.07]], 0.03),
+  listo: () => tono([[523, 0, 0.5], [659, 0.1, 0.5], [784, 0.2, 0.5], [1047, 0.32, 0.8]], 0.06, 'triangle')
+};
 
 // ---------- Utilidades ----------
 const q = (n) => 'Q' + Number(n).toFixed(2);
@@ -76,8 +105,8 @@ const iniciales = () => (s.nombre || 'Mi negocio').trim().split(/\s+/).slice(0, 
 const el = (tag, attrs = {}, hijos = []) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); } [].concat(hijos).forEach((h) => h && e.append(h)); return e; };
 const precioTxt = (m) => m.cobro === 'unico' ? `Q${Number(m.precio)} una vez` : `Q${Number(m.precio)}/mes`;
 function totales() {
-  const plan = PLANES.find((p) => p.id === s.plan) || PLANES[0];
-  const elegidos = MODULOS.filter((m) => m.cobro !== 'incluido' && s.mods[m.id]);
+  const plan = planActual();
+  const elegidos = MODULOS.filter((m) => !incluido(m.id) && s.mods[m.id]);
   const unicos = elegidos.filter((m) => m.cobro === 'unico').reduce((t, m) => t + Number(m.precio), 0);
   const mensual = Number(plan.precio_mensual) + elegidos.filter((m) => m.cobro === 'mensual').reduce((t, m) => t + Number(m.precio), 0);
   return { plan, elegidos, unicos, hoy: Number(plan.precio_creacion) + unicos, mensual };
@@ -87,7 +116,10 @@ function error(msg) { const e = $('error'); e.textContent = msg || ''; e.hidden 
 // ---------- Vista previa ----------
 function pintarVista() {
   const t = $('telefono'), fondoOsc = oscuro(s.c.fondo);
-  t.className = 'telefono ef-' + s.efecto;
+  const e = efx();
+  t.className = 'telefono ' + (e.animaciones.velocidad === 'ninguna' ? 'ef-ninguno' : e.fondo.tipo !== 'ninguno' ? 'ef-llamativos' : 'ef-suaves') + ' fx-' + e.fondo.tipo;
+  t.style.setProperty('--vel', { lento: 1.6, normal: 1, rapido: 0.6, ninguna: 0 }[e.animaciones.velocidad] ?? 1);
+  t.style.setProperty('--boton', s.c.boton);
   t.style.setProperty('--acento', s.c.acento);
   t.style.backgroundColor = s.c.fondo;
   t.style.backgroundImage = s.fondoImg === 'patron' ? `radial-gradient(${fondoOsc ? 'rgba(255,255,255,.12)' : 'rgba(21,23,28,.10)'} 1px, transparent 1.5px)`
@@ -128,7 +160,18 @@ function pintarVista() {
   }
   cuerpo.append(area);
   window.KnovaOrbe?.montarTodos(document);
+  // El teléfono "se arma": la pieza que cambió brilla y entra de nuevo
+  const firma = { cab: [s.c.menu, s.nombre, s.logo ? 1 : 0].join(), logo: [s.logo?.length, s.c.boton].join(), cuerpo: [s.estilo, s.pos, s.c.boton, s.c.acento, s.c.fondo, s.fondoImg].join(), fx: JSON.stringify(e.fondo) };
+  if (vistaPrev) {
+    if (firma.cab !== vistaPrev.cab) pulso(cab);
+    if (firma.logo !== vistaPrev.logo) pulso(logo);
+    if (firma.cuerpo !== vistaPrev.cuerpo) cuerpo.querySelectorAll('.t-area > *, .t-grid > i, .t-menu').forEach((x, i) => { x.style.animationDelay = i * 45 + 'ms'; x.classList.add('arma'); });
+    if (firma.fx !== vistaPrev.fx) pulso(t);
+  }
+  vistaPrev = firma;
 }
+let vistaPrev = null;
+function pulso(x) { x.classList.remove('pulso'); void x.offsetWidth; x.classList.add('pulso'); }
 
 // ---------- Pasos ----------
 function boton(texto, activo, on, clase = 'opcion') { return el('button', { type: 'button', class: clase, 'aria-pressed': String(!!activo), on, text: texto }); }
@@ -162,18 +205,60 @@ function pintarPaso3() {
   $('pos-clasico').hidden = s.estilo !== 'clasico';
   $('posiciones').replaceChildren(...[['lado', 'A un lado'], ['arriba', 'Arriba'], ['abajo', 'Abajo']].map(([id, n]) => boton(n, s.pos === id, () => set({ pos: id }))));
 }
+function pastillas(opciones, actual, on) {
+  return el('div', { class: 'pastillas' }, opciones.map(([id, n]) => el('button', { type: 'button', class: 'pastilla', 'aria-pressed': String(actual === id), on: () => { SON.toque(); on(id); } , text: n })));
+}
+function interruptor(texto, valor, on, extra) {
+  return el('div', { class: 'fila-int' }, [
+    el('button', { type: 'button', class: 'interruptor', role: 'switch', 'aria-checked': String(!!valor), on }, [el('span', { text: texto }), el('span', { class: 'pista' })]),
+    ...(extra ? [extra] : [])
+  ]);
+}
+function grupoEf(icono, titulo, desc, hijos) {
+  return el('div', { class: 'grupo-ef' }, [el('div', { class: 'grupo-cab' }, [el('span', { class: 'grupo-ico', text: icono }), el('div', {}, [el('strong', { text: titulo }), el('span', { text: desc })])]), ...hijos]);
+}
 function pintarPaso4() {
-  $('efectos').replaceChildren(...EFECTOS.map(([id, n, d]) => el('button', { type: 'button', class: 'opcion alta', 'aria-pressed': String(s.efecto === id), on: () => set({ efecto: id }) }, [el('strong', { text: n }), el('span', { text: d })])));
-  $('interruptores').replaceChildren(...[['sonidos', 'Sonido al cobrar'], ['confeti', 'Confeti al cerrar una venta']].map(([k, n]) =>
-    el('button', { type: 'button', class: 'interruptor', role: 'switch', 'aria-checked': String(!!s[k]), on: () => set({ [k]: !s[k] }) }, [el('span', { text: n }), el('span', { class: 'pista' })])));
+  const e = efx(), so = e.sonidos;
+  const probar = (tipo) => el('button', { type: 'button', class: 'mini', 'aria-label': 'Escuchar', on: () => FX.sonar(tipo, { ...e, sonidos: { ...so, [tipo]: true } }), text: '▶' });
+  const vol = el('input', { type: 'range', min: '0', max: '1', step: '0.1', value: String(so.volumen), 'aria-label': 'Volumen' });
+  vol.addEventListener('change', (ev) => { setEf('sonidos', { volumen: Number(ev.target.value) }); FX.sonar('cobrar', efx()); });
+  $('efectos').replaceChildren(
+    grupoEf('◐', 'Fondo animado', 'Lo que se mueve detrás de tu app. Míralo en el teléfono.', [pastillas(FX.OPCIONES.fondo, e.fondo.tipo, (id) => setEf('fondo', { tipo: id }))]),
+    grupoEf('↯', 'Animaciones', 'Qué tan rápido se mueve todo al cambiar de pantalla.', [
+      pastillas(FX.OPCIONES.velocidad, e.animaciones.velocidad, (id) => setEf('animaciones', { velocidad: id })),
+      interruptor('Las pantallas entran deslizándose', e.animaciones.entrada, () => setEf('animaciones', { entrada: !e.animaciones.entrada })),
+      interruptor('Los botones se hunden al tocarlos', e.animaciones.toque, () => setEf('animaciones', { toque: !e.animaciones.toque }))
+    ]),
+    grupoEf('♪', 'Sonidos por acción', 'Escoge en qué momentos suena tu app.', [
+      interruptor('Al agregar un producto', so.agregar, () => setEf('sonidos', { agregar: !so.agregar }), probar('agregar')),
+      interruptor('Al cobrar una venta', so.cobrar, () => setEf('sonidos', { cobrar: !so.cobrar }), probar('cobrar')),
+      interruptor('Cuando algo sale mal', so.error, () => setEf('sonidos', { error: !so.error }), probar('error')),
+      el('label', { class: 'fila-vol' }, [el('span', { text: 'Volumen' }), vol])
+    ]),
+    grupoEf('✦', 'Celebraciones', 'Lo que pasa en la pantalla cuando cierras una venta.', [
+      pastillas(FX.OPCIONES.celebracion, e.celebracion.tipo, (id) => { setEf('celebracion', { tipo: id }); if (id !== 'ninguna') FX.celebrar(efx(), [s.c.acento, s.c.boton, '#7FC8A9', '#F2A7C3']); }),
+      interruptor('Que el teléfono vibre', e.celebracion.vibracion, () => setEf('celebracion', { vibracion: !e.celebracion.vibracion }))
+    ])
+  );
+  $('interruptores').replaceChildren();
+}
+function resumenEf() {
+  const e = efx(), n = (lista, id) => lista.find((x) => x[0] === id)?.[1];
+  const sons = ['agregar', 'cobrar', 'error'].filter((k) => e.sonidos[k]).length;
+  return [n(FX.OPCIONES.fondo, e.fondo.tipo), e.celebracion.tipo === 'ninguna' ? 'sin celebración' : n(FX.OPCIONES.celebracion, e.celebracion.tipo), sons ? `${sons} sonido${sons > 1 ? 's' : ''}` : 'sin sonidos'].join(' · ');
 }
 function pintarPaso5() {
   $('planes').replaceChildren(...PLANES.map((p) => el('button', { type: 'button', class: 'plan', 'aria-pressed': String(s.plan === p.id), on: () => set({ plan: p.id }) }, [
-    el('strong', { text: p.nombre }), el('span', { text: `${q(p.precio_mensual)} al mes` }), el('span', { text: `Hasta ${p.max_usuarios} usuarios · ${p.plataformas.join(', ')}` })
+    el('strong', { text: p.nombre }), el('span', { text: `${q(p.precio_mensual)} al mes` }),
+    el('span', { class: 'plan-mods', text: `${MODULOS.filter((m) => delPlan(m.id, p)).length + (regalo(p) ? 1 : 0)} módulos incluidos` }),
+    el('span', { text: `Hasta ${p.max_usuarios} usuarios · ${p.plataformas.join(', ')}` })
   ])));
-  $('incluidos').replaceChildren(...MODULOS.filter((m) => m.cobro === 'incluido').map((m) => el('span', { text: '✓ ' + m.nombre })));
+  const g = regalo();
+  $('incluidos').replaceChildren(
+    ...(g ? [el('span', { class: 'chip-regalo', text: `🎁 ${MODULOS.find((m) => m.id === g)?.nombre || g} · de regalo por ser ${s.rubro.toLowerCase()}` })] : []),
+    ...MODULOS.filter((m) => delPlan(m.id)).map((m) => el('span', { text: '✓ ' + m.nombre })));
   const reco = RUBROS[s.rubro]?.reco || [];
-  const extras = MODULOS.filter((m) => m.cobro !== 'incluido').sort((a, b) => (reco.includes(b.id) ? 1 : 0) - (reco.includes(a.id) ? 1 : 0));
+  const extras = MODULOS.filter((m) => !incluido(m.id)).sort((a, b) => (reco.includes(b.id) ? 1 : 0) - (reco.includes(a.id) ? 1 : 0));
   $('extras').replaceChildren(...extras.map((m) => el('button', { type: 'button', class: 'modulo', 'aria-pressed': String(!!s.mods[m.id]), on: () => set({ mods: { ...s.mods, [m.id]: !s.mods[m.id] } }) }, [
     el('span', { class: 'marcar', text: '✓' }),
     el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
@@ -188,7 +273,8 @@ function pintarPaso6() {
   filas($('resumen'), [
     ['Negocio', `${s.nombre || 'Mi negocio'} · ${s.rubro}`], ['Logo', s.logo ? 'Subido' : 'Iniciales ' + iniciales()],
     ['Menú', nombres[s.estilo] + (s.estilo === 'clasico' ? ', ' + { lado: 'a un lado', arriba: 'arriba', abajo: 'abajo' }[s.pos] : '')],
-    ['Efectos', EFECTOS.find((e) => e[0] === s.efecto)[1]], ['Plan', t.plan.nombre],
+    ['Efectos', resumenEf()], ['Plan', `${t.plan.nombre} · ${MODULOS.filter((m) => incluido(m.id)).length} módulos incluidos`],
+    ...(regalo() ? [['Regalo', '🎁 ' + (MODULOS.find((m) => m.id === regalo())?.nombre || regalo())]] : []),
     ['Módulos extra', t.elegidos.length ? t.elegidos.map((m) => m.nombre).join(', ') : 'Ninguno']
   ]);
   filas($('totales'), [['Creación de tu app', q(t.plan.precio_creacion)], ...(t.unicos ? [['Módulos de pago único', q(t.unicos)]] : []), '—', ['Hoy pagas', q(t.hoy), 'hoy'], ['Desde el próximo mes', q(t.mensual) + ' al mes']]);
@@ -207,11 +293,21 @@ function pintarPaso6() {
   }
 }
 
+let pasoPrev = null;
 function pintar() {
   $('contador-paso').textContent = `Paso ${s.paso + 1} de 7`;
   $('titulo').textContent = s.paso === 6 && s.creado ? 'Todo listo' : TITULOS[s.paso];
   $('barra').replaceChildren(...TITULOS.map((_, i) => el('span', { class: i <= s.paso ? 'lleno' : '' })));
-  document.querySelectorAll('.paso').forEach((p) => { p.hidden = Number(p.dataset.paso) !== s.paso; });
+  const cambio = pasoPrev !== null && pasoPrev !== s.paso, dir = s.paso > pasoPrev ? 'adelante' : 'atras';
+  document.querySelectorAll('.paso').forEach((p) => {
+    const ver = Number(p.dataset.paso) === s.paso; p.hidden = !ver;
+    if (ver && cambio) { p.classList.remove('entra-adelante', 'entra-atras'); void p.offsetWidth; p.classList.add('entra-' + dir); }
+  });
+  if (cambio) { pulso($('titulo')); SON[dir](); }
+  pasoPrev = s.paso;
+  document.body.dataset.paso = s.paso;
+  $('intro').hidden = s.intro || s.paso > 0 || !!s.creado || s.enviado;
+  $('sonido').setAttribute('aria-pressed', String(!s.mudo));
   $('vista').hidden = s.paso >= 5;
   [pintarPaso0, pintarPaso1, pintarPaso2, pintarPaso3, pintarPaso4, pintarPaso5, pintarPaso6][s.paso]();
   pintarVista();
@@ -253,7 +349,7 @@ async function siguiente() {
   const sig = $('siguiente'); sig.disabled = true; sig.textContent = 'Enviando…';
   // El diseño se guarda también en el servidor: así se crea aunque el enlace se abra en otro navegador o teléfono
   const borrador = { nombre: s.nombre, rubro: s.rubro, logo: s.logo, sinLogo: s.sinLogo, c: s.c, fondoImg: s.fondoImg, estilo: s.estilo, pos: s.pos,
-    efecto: s.efecto, sonidos: s.sonidos, confeti: s.confeti, plan: s.plan, mods: s.mods, telefono: s.telefono, correo, ref: new URLSearchParams(location.search).get('ref') };
+    efecto: s.efecto, sonidos: s.sonidos, confeti: s.confeti, ef: efx(), plan: s.plan, mods: s.mods, telefono: s.telefono, correo, ref: new URLSearchParams(location.search).get('ref') };
   await sb.rpc('guardar_borrador', { p_correo: correo, p_borrador: borrador }).then(() => {}, () => {});
   const { error: e } = await sb.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
   sig.disabled = false;
@@ -292,37 +388,24 @@ async function crearSiHaySesion() {
   ['resumen', 'correo', 'lista'].forEach((f) => { $('fase-' + f).hidden = true; }); $('fase-creando').hidden = false;
   $('siguiente').disabled = true;
   const tema = { primario: s.c.boton, boton: s.c.boton, menu: s.c.menu, fondo: s.c.fondo, acento: s.c.acento, imagen_fondo: s.fondoImg, ...(s.logo ? { logo: s.logo } : {}) };
-  const ajustes = { efectos: { nivel: s.efecto, sonidos: s.sonidos, confeti: s.confeti } };
+  const ajustes = { efectos: efx() };
   const disposicion = s.estilo === 'clasico' ? { menu: s.pos } : {};
   const mods = Object.keys(s.mods).filter((k) => s.mods[k]);
   const { data, error: e } = await sb.rpc('registrar_mi_negocio', {
     p_nombre: s.nombre.trim(), p_plantilla: RUBROS[s.rubro]?.plantilla || 'retail', p_plan: s.plan, p_estilo: s.estilo,
     p_disposicion: disposicion, p_tema: tema, p_ajustes: ajustes, p_modulos: mods,
-    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref')
+    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref'), p_rubro: s.rubro
   });
   creando = false; $('siguiente').disabled = false;
   if (e) { set({ enviado: false }); error(e.message || 'No se pudo crear tu app. Escríbenos y te ayudamos.'); avisarMiApp(); return; }
   set({ creado: { ...data, nombre: s.nombre.trim() } });
-  if (s.confeti && s.efecto !== 'ninguno') confeti();
+  SON.listo(); confeti();
 }
 
 function confeti() {
-  const caja = $('confeti'), col = [s.c.acento, s.c.boton, '#E8B04B', '#7FC8A9', '#F2A7C3'];
-  for (let i = 0; i < 40; i++) {
-    const p = el('i'); p.style.left = Math.random() * 100 + '%'; p.style.background = col[i % col.length];
-    p.style.setProperty('--dx', (Math.random() * 160 - 80) + 'px'); p.style.animationDelay = Math.random() * 0.3 + 's';
-    caja.append(p); setTimeout(() => p.remove(), 1800);
-  }
-  if (s.sonidos) try {
-    const ac = (window.__knovaAudio ||= new (window.AudioContext || window.webkitAudioContext)());
-    if (ac.state === 'suspended') ac.resume();
-    [[1318.5, 0], [1760, 0.09]].forEach(([f, t]) => {
-      const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.35);
-      o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.4);
-    });
-  } catch { /* sin audio */ }
+  const e = efx();
+  FX.celebrar(e.celebracion.tipo === 'ninguna' ? { ...e, celebracion: { ...e.celebracion, tipo: 'confeti' } } : e, [s.c.acento, s.c.boton, '#E8B04B', '#7FC8A9', '#F2A7C3']);
+  if (!s.mudo) FX.sonar('cobrar', e);
 }
 
 function cargarLogo(archivo) {
@@ -346,20 +429,44 @@ $('correo').addEventListener('input', (e) => { s.correo = e.target.value; guarda
 $('telefono-wa').addEventListener('input', (e) => { s.telefono = e.target.value; guardar(); });
 $('archivo-logo').addEventListener('change', (e) => cargarLogo(e.target.files[0]));
 $('usar-iniciales').addEventListener('click', () => set({ logo: null, sinLogo: true }));
-$('probar-efecto').addEventListener('click', () => { if (s.efecto === 'ninguno') return; confeti(); });
+$('probar-efecto').addEventListener('click', () => {
+  const e = efx(); pulso($('telefono'));
+  if (e.celebracion.tipo !== 'ninguna') FX.celebrar(e, [s.c.acento, s.c.boton, '#7FC8A9', '#F2A7C3']);
+  FX.sonar('cobrar', e);
+});
+$('empezar').addEventListener('click', () => { SON.listo(); $('intro').classList.add('saliendo'); setTimeout(() => { set({ intro: true }); $('nombre').focus(); }, 520); });
+$('sonido').addEventListener('click', () => { set({ mudo: !s.mudo }); SON.toque(); });
+// Teléfono en 3D: sigue al puntero en computadora y flota solo en el celular
+const escenario = document.querySelector('.escenario');
+window.addEventListener('pointermove', (ev) => {
+  if (ev.pointerType !== 'mouse' || !escenario) return;
+  const x = ev.clientX / innerWidth - 0.5, y = ev.clientY / innerHeight - 0.5;
+  escenario.style.setProperty('--ry', (x * 26).toFixed(1) + 'deg'); escenario.style.setProperty('--rx', (-y * 16).toFixed(1) + 'deg');
+}, { passive: true });
+document.addEventListener('click', (ev) => { if (ev.target.closest('.opcion, .muestra, .modulo, .plan, .interruptor')) SON.toque(); });
 $('siguiente').addEventListener('click', siguiente);
 $('atras').addEventListener('click', () => { error(''); set({ paso: Math.max(0, s.paso - 1) }); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file') siguiente(); });
 
 // ---------- Arranque ----------
 if (new URLSearchParams(location.search).has('nuevo')) { s = { ...inicial }; guardar(); }
+// Desde la página de KNOVA: ?plan=cloud|multi deja elegido ese plan
+{ const pq = new URLSearchParams(location.search).get('plan'); if (['cloud', 'multi'].includes(pq) && pq !== s.plan) { s.plan = pq; guardar(); } }
 pintar();
+// Si la app que se creó desde este navegador ya fue borrada, empezamos de cero (y no mandamos al enlace viejo)
+if (s.creado?.slug) {
+  sb.rpc('marca_publica', { p_slug: s.creado.slug }).then(({ data, error: e }) => {
+    if (!e && !data?.length) { s = { ...inicial, intro: true }; guardar(); pintar(); }
+  });
+}
 Promise.all([
   sb.from('modulos').select('id,nombre,cobro,precio').order('precio'),
-  sb.from('planes').select('id,nombre,precio_creacion,precio_mensual,max_usuarios,plataformas').order('precio_mensual')
-]).then(([m, p]) => {
+  sb.from('planes').select('id,nombre,precio_creacion,precio_mensual,max_usuarios,plataformas,modulos_incluidos').order('precio_mensual'),
+  sb.from('regalos_rubro').select('rubro,modulo_id')
+]).then(([m, p, r]) => {
   if (m.data?.length) MODULOS = m.data;
   if (p.data?.length) PLANES = p.data;
+  if (r.data?.length) REGALOS = Object.fromEntries(r.data.map((x) => [x.rubro, x.modulo_id]));
   pintar();
 }).catch(() => { /* usamos el respaldo */ });
 // Supabase pide no llamar a la base dentro de este aviso: lo dejamos para el siguiente momento.
