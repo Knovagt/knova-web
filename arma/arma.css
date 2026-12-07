@@ -300,3 +300,111 @@ h1,h2,h3,.grande,.marca strong{font-family:Archivo,system-ui,sans-serif;font-str
   .intro-marca{color:var(--azul)}
   .vista[hidden] ~ .pasos{max-width:760px}
 }
+
+/* =====================================================================
+   Movimiento · cielo vivo sobre el mostrador azul (luces, estrellas y
+   orbe), teléfono que flota y sigue al cursor, y efectos al elegir.
+   ===================================================================== */
+.vista,.intro-fono{position:relative;overflow:hidden;isolation:isolate}
+.cielo{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.cielo .luz{position:absolute;border-radius:50%;filter:blur(60px);mix-blend-mode:screen}
+.cielo .l1{width:70%;aspect-ratio:1;background:#C9A227;top:-30%;left:-25%;opacity:.26;animation:flota1 19s ease-in-out infinite alternate}
+.cielo .l2{width:65%;aspect-ratio:1;background:#2B5BD7;bottom:-30%;right:-25%;opacity:.32;animation:flota2 23s ease-in-out infinite alternate}
+.cielo .l3{width:40%;aspect-ratio:1;background:#7FC8A9;top:35%;left:50%;opacity:.14;animation:flota1 27s ease-in-out infinite alternate-reverse}
+@keyframes flota1{to{transform:translate(30%,22%) scale(1.18)}}
+@keyframes flota2{to{transform:translate(-26%,-18%) scale(1.12)}}
+.cielo .estrellas{position:absolute;inset:-50%;background-image:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1.4px),radial-gradient(rgba(201,162,39,.5) 1px,transparent 1.4px);background-size:90px 90px,140px 140px;background-position:0 0,40px 60px;opacity:.3;animation:deriva 90s linear infinite}
+@keyframes deriva{to{transform:translate(90px,140px)}}
+.cielo .titila{position:absolute;width:3px;height:3px;border-radius:50%;background:#F3D77A;box-shadow:0 0 8px 2px rgba(243,215,122,.7);animation:titila 3.2s ease-in-out infinite}
+@keyframes titila{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
+.cielo canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.32;animation:gira-lento 60s linear infinite}
+@keyframes gira-lento{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.cielo .foco{position:absolute;width:340px;height:340px;margin:-170px 0 0 -170px;border-radius:50%;background:radial-gradient(circle,rgba(243,215,122,.22),transparent 65%);left:var(--fx,50%);top:var(--fy,40%);transition:left .35s ease-out,top .35s ease-out}
+
+/* Teléfono: flota, gira suave y se inclina hacia el cursor */
+.escenario{--rx:0deg;--ry:0deg;perspective:900px}
+.telefono{transform-style:preserve-3d;transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .5s cubic-bezier(.2,.8,.2,1),background-color .3s;animation:fono-flota 6s ease-in-out infinite;box-shadow:0 30px 50px -20px rgba(0,0,0,.7),0 0 50px -8px color-mix(in srgb,var(--acento,#C9A227) 55%,transparent)}
+@keyframes fono-flota{0%,100%{translate:0 0}50%{translate:0 -8px}}
+@media (min-width:860px){.telefono{transform:scale(1.55) rotateX(var(--rx)) rotateY(var(--ry))}}
+@media (hover:none){.telefono{animation:fono-flota 6s ease-in-out infinite,fono-mece 9s ease-in-out infinite}}
+@keyframes fono-mece{0%,100%{rotate:y -10deg}50%{rotate:y 10deg}}
+.t-cabeza{animation:pieza-cae .8s cubic-bezier(.2,.9,.25,1.2) both .15s}
+.t-cuerpo{animation:pieza-sube .8s cubic-bezier(.2,.9,.25,1.2) both .3s}
+@keyframes pieza-cae{from{opacity:0;transform:translateY(-30px) rotateX(70deg)}}
+@keyframes pieza-sube{from{opacity:0;transform:translateY(30px) scale(.9)}}
+.pulso{animation:pulso-v .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes pulso-v{0%{filter:brightness(1.6);transform:scale(1.1)}100%{filter:none;transform:none}}
+.telefono.pulso{animation:fono-flota 6s ease-in-out infinite,fono-onda .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes fono-onda{0%{box-shadow:0 30px 50px -20px rgba(0,0,0,.7),0 0 0 0 rgba(243,215,122,.9)}100%{box-shadow:0 30px 50px -20px rgba(0,0,0,.7),0 0 0 36px rgba(243,215,122,0)}}
+.arma{animation:arma-v .55s cubic-bezier(.2,.9,.25,1.3) both}
+@keyframes arma-v{from{opacity:0;transform:scale(.4) rotate(-6deg)}}
+
+/* Fondos animados dentro del teléfono */
+.fx-aurora .t-fx{background:none}
+.fx-aurora .t-fx::before,.fx-aurora .t-fx::after{content:"";position:absolute;width:120px;height:120px;border-radius:50%;filter:blur(24px);opacity:.45}
+.fx-aurora .t-fx::before{background:var(--acento);top:-50px;left:-60px;animation:mini-flota calc(6s * var(--vel,1)) ease-in-out infinite alternate}
+.fx-aurora .t-fx::after{background:var(--boton);bottom:-60px;right:-60px;animation:mini-flota calc(7s * var(--vel,1)) ease-in-out infinite alternate-reverse}
+@keyframes mini-flota{to{transform:translate(40px,30px) scale(1.2)}}
+.fx-orbe .t-fx::before{width:90px;height:90px;margin:-45px 0 0 -45px;border-style:dashed;box-shadow:0 0 30px var(--acento);animation:respira calc(3s * var(--vel,1)) ease-in-out infinite}
+@keyframes respira{50%{transform:scale(1.25);opacity:.2}}
+.fx-patron .t-fx{animation:mini-patron calc(8s * var(--vel,1)) linear infinite}
+@keyframes mini-patron{to{background-position:45px 45px}}
+.ef-ninguno .t-fx,.ef-ninguno .t-fx::before,.ef-ninguno .t-fx::after{animation:none!important}
+
+/* Cabecera: título que aparece y barra con brillo */
+.cabeza{position:relative;overflow:hidden;isolation:isolate}
+.cabeza h1.pulso{animation:titulo .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes titulo{from{opacity:0;transform:translateY(14px);filter:blur(8px)}}
+.barra span{position:relative;overflow:hidden;transition:background .5s}
+.barra span.lleno::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transform:translateX(-100%);animation:barra-brillo 2.8s ease-in-out infinite}
+.barra span.lleno:nth-child(2)::after{animation-delay:.15s}.barra span.lleno:nth-child(3)::after{animation-delay:.3s}.barra span.lleno:nth-child(4)::after{animation-delay:.45s}.barra span.lleno:nth-child(5)::after{animation-delay:.6s}.barra span.lleno:nth-child(6)::after{animation-delay:.75s}.barra span.lleno:nth-child(7)::after{animation-delay:.9s}
+@keyframes barra-brillo{0%,55%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+/* Pasos: entran deslizándose y cada pieza sube en cascada */
+.entra-adelante{animation:entra-a .6s cubic-bezier(.2,.8,.2,1) both}
+.entra-atras{animation:entra-b .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes entra-a{from{opacity:0;transform:translateX(50px);filter:blur(8px)}}
+@keyframes entra-b{from{opacity:0;transform:translateX(-50px);filter:blur(8px)}}
+.paso>*{animation:sube .55s cubic-bezier(.2,.8,.2,1) both}
+.paso>*:nth-child(2){animation-delay:.06s}.paso>*:nth-child(3){animation-delay:.12s}.paso>*:nth-child(4){animation-delay:.18s}.paso>*:nth-child(n+5){animation-delay:.24s}
+@keyframes sube{from{opacity:0;transform:translateY(14px)}}
+
+/* Opciones: se levantan al pasar, la marca dorada entra deslizando */
+.opcion,.modulo,.plan,.pastilla,.muestra,.interruptor{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .3s,border-color .2s,background .2s}
+@media (hover:hover){.opcion:hover,.modulo:hover,.plan:hover,.interruptor:hover{transform:translateY(-2px);box-shadow:0 10px 22px -14px rgba(11,31,58,.45)}
+  .opcion[aria-pressed="true"]:hover,.modulo[aria-pressed="true"]:hover,.plan[aria-pressed="true"]:hover{box-shadow:inset 5px 0 0 var(--oro),0 10px 22px -14px rgba(11,31,58,.45)}
+  .muestra:hover{transform:scale(1.12)}}
+.opcion[aria-pressed="true"],.modulo[aria-pressed="true"],.plan[aria-pressed="true"]{animation:elegido .45s cubic-bezier(.2,.9,.25,1.3)}
+@keyframes elegido{from{box-shadow:inset 0 0 0 var(--oro);transform:scale(.98)}}
+.chips span{animation:sube .4s cubic-bezier(.2,.8,.2,1) both}
+.chips span:nth-child(2){animation-delay:.04s}.chips span:nth-child(3){animation-delay:.08s}.chips span:nth-child(4){animation-delay:.12s}.chips span:nth-child(n+5){animation-delay:.16s}
+.chips .chip-regalo{animation:sube .4s both,regalo 2.6s ease-in-out infinite .5s}
+@keyframes regalo{50%{box-shadow:0 0 18px rgba(201,162,39,.45)}}
+
+/* Chispas doradas donde tocas y onda en los botones */
+.chispa{position:fixed;z-index:30;width:6px;height:6px;border-radius:50%;background:#F3D77A;box-shadow:0 0 6px #C9A227;pointer-events:none;animation:chispa .7s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes chispa{to{transform:translate(var(--dx),var(--dy)) scale(0);opacity:0}}
+.btn-pri,.btn-sec,.grande-cta{position:relative;overflow:hidden}
+.onda{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;animation:onda .6s ease-out forwards}
+.btn-sec .onda{background:rgba(11,31,58,.15)}
+@keyframes onda{to{transform:scale(4);opacity:0}}
+.btn-pri::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.35) 50%,transparent 65%);transform:translateX(-120%);animation:destello 3.4s ease-in-out infinite 1s;pointer-events:none}
+@keyframes destello{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.btn-pri:hover{box-shadow:0 10px 24px -12px rgba(11,31,58,.6)}
+
+/* Portada: entra en cascada, el teléfono se arma solo y sale con zoom */
+.intro-texto>*{animation:sube .9s cubic-bezier(.2,.8,.2,1) both}
+.intro-texto>*:nth-child(2){animation-delay:.12s}.intro-texto>*:nth-child(3){animation-delay:.24s}.intro-texto>*:nth-child(4){animation-delay:.38s}.intro-texto>*:nth-child(5){animation-delay:.5s}
+.intro-pasos li{animation:sube .5s cubic-bezier(.2,.8,.2,1) both}
+.intro-pasos li:nth-child(1){animation-delay:.4s}.intro-pasos li:nth-child(2){animation-delay:.46s}.intro-pasos li:nth-child(3){animation-delay:.52s}.intro-pasos li:nth-child(4){animation-delay:.58s}.intro-pasos li:nth-child(5){animation-delay:.64s}.intro-pasos li:nth-child(6){animation-delay:.7s}.intro-pasos li:nth-child(7){animation-delay:.76s}
+.intro h2{position:relative;padding-bottom:12px}
+.intro h2::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:96px;background:var(--oro);transform-origin:left;animation:linea 1s cubic-bezier(.2,.8,.2,1) both .5s}
+@keyframes linea{from{transform:scaleX(0)}}
+.fono-demo{box-shadow:0 30px 60px rgba(0,0,0,.55),0 0 70px rgba(201,162,39,.35);animation:fono-flota 6s ease-in-out infinite}
+.fono-demo i{animation:arma-v .7s cubic-bezier(.2,.9,.25,1.3) both}
+.d-cab{animation-delay:.3s!important}.d-a{animation-delay:.5s!important}.d-b{animation-delay:.62s!important}.d-c{animation-delay:.74s!important}.d-d{animation-delay:.86s!important}.d-e{animation-delay:1s!important}
+.intro.saliendo{animation:sale .55s cubic-bezier(.6,0,.4,1) forwards}
+@keyframes sale{to{opacity:0;transform:scale(1.06);filter:blur(10px)}}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.chispa,.onda{display:none}}
+@media (max-width:859px){.vista{padding-top:18px}}
