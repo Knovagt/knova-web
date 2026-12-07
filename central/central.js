@@ -48,6 +48,7 @@ function arrancar() { return (arrancando ||= arrancarYa().finally(() => { arranc
 async function arrancarYa() {
   const { data: { session } } = await sb.auth.getSession();
   S.sesion = session;
+  if (recuperando || /type=recovery/.test(location.hash)) { if (session && !recuperando) pantallaContrasena(false); return; }
   if (!session) return pantallaEntrar();
   const { data: staff } = await sb.from('knova_staff').select('rol').eq('usuario_id', session.user.id).maybeSingle();
   if (!staff) return pantallaSinPermiso();
@@ -72,24 +73,62 @@ async function cargar() {
   S.solicitudes = sol.data || [];
 }
 
+const ERRORES_AUTH = (e) => /invalid login|invalid credentials/i.test(e.message) ? 'Correo o contraseña incorrectos.'
+  : /rate|seconds|too many/i.test(e.message) ? 'Espera un minuto y vuelve a intentar.'
+  : /not confirmed/i.test(e.message) ? 'Ese correo aún no está confirmado.'
+  : 'No pudimos entrar. Revisa tu conexión e inténtalo otra vez.';
+const volverA = location.origin + location.pathname;
 function pantallaEntrar() {
-  const correo = el('input', { type: 'email', autocomplete: 'email', inputmode: 'email', placeholder: 'tu@knovagt.com', required: true });
+  const correo = el('input', { type: 'email', autocomplete: 'username', inputmode: 'email', placeholder: 'tu@knovagt.com', required: true });
+  const clave = el('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Tu contraseña', required: true });
   const err = el('p', { class: 'error', hidden: true });
-  const btn = el('button', { class: 'btn acento ancho', type: 'submit', text: 'Mandarme el enlace' });
-  const listo = el('div', { class: 'sola-tarjeta', hidden: true }, [el('strong', { text: 'Revisa tu correo' }), el('p', { class: 'ayuda', text: 'Abre el enlace en este mismo navegador.' })]);
+  const ok = el('p', { class: 'ayuda', hidden: true });
+  const btn = el('button', { class: 'btn acento ancho', type: 'submit', text: 'Entrar' });
+  const falla = (t) => { err.textContent = t; err.hidden = false; ok.hidden = true; };
+  const necesitaCorreo = () => { const c = correo.value.trim(); if (!c) { falla('Escribe tu correo primero.'); correo.focus(); } return c; };
+  // Para crear la contraseña la primera vez, o si se olvidó: llega un enlace para ponerla
+  const olvide = el('button', { class: 'btn sec ancho', type: 'button', text: 'Crear u olvidé mi contraseña', on: async () => {
+    const c = necesitaCorreo(); if (!c) return;
+    err.hidden = true; olvide.disabled = true;
+    const { error } = await sb.auth.resetPasswordForEmail(c, { redirectTo: volverA });
+    olvide.disabled = false;
+    if (error) return falla(ERRORES_AUTH(error));
+    ok.textContent = 'Te mandamos un enlace para crear tu contraseña. Ábrelo y escríbela; después ya entras solo con correo y contraseña.'; ok.hidden = false;
+  } });
   const form = el('form', { class: 'sola-caja', onsubmit: async (ev) => {
-    ev.preventDefault(); err.hidden = true; btn.disabled = true;
-    const { error } = await sb.auth.signInWithOtp({ email: correo.value.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
+    ev.preventDefault(); err.hidden = true; ok.hidden = true; btn.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: correo.value.trim(), password: clave.value });
     btn.disabled = false;
-    if (error) { err.textContent = /rate|seconds/i.test(error.message) ? 'Espera un minuto antes de pedir otro enlace.' : 'No pudimos mandar el enlace a ese correo.'; err.hidden = false; return; }
-    form.querySelector('.campo').hidden = true; btn.hidden = true; listo.hidden = false;
+    if (error) return falla(ERRORES_AUTH(error));
   } }, [
     el('canvas', { 'data-orbe': 'working', 'data-tinta': '#C9A227', 'data-fondo': '#0B1F3A', style: 'width:88px;height:88px', 'aria-hidden': 'true' }),
     el('h1', { text: 'Central KNOVA' }), el('p', { text: 'Solo para el equipo de KNOVA.' }),
-    el('label', { class: 'campo' }, ['Correo', correo]), err, btn, listo
+    el('label', { class: 'campo' }, ['Correo', correo]), el('label', { class: 'campo' }, ['Contraseña', clave]), err, ok, btn, olvide
   ]);
   raiz.replaceChildren(el('main', { class: 'sola' }, form));
   window.KnovaOrbe?.montarTodos(document);
+}
+// Llega desde el enlace de "crear u olvidé mi contraseña", o desde el botón 🔑 ya adentro
+function pantallaContrasena(dentro = false) {
+  const nueva = el('input', { type: 'password', autocomplete: 'new-password', minlength: '8', placeholder: 'Mínimo 8 caracteres', required: true });
+  const otra = el('input', { type: 'password', autocomplete: 'new-password', minlength: '8', placeholder: 'Repítela', required: true });
+  const err = el('p', { class: 'error', hidden: true });
+  const btn = el('button', { class: 'btn acento ancho', type: 'submit', text: 'Guardar contraseña' });
+  const cuerpo = [el('label', { class: 'campo' }, ['Nueva contraseña', nueva]), el('label', { class: 'campo' }, ['Repite la contraseña', otra]), err, btn];
+  let cerrar = null;
+  const form = el('form', { class: dentro ? '' : 'sola-caja', style: dentro ? 'display:flex;flex-direction:column;gap:12px' : null, onsubmit: async (ev) => {
+    ev.preventDefault(); err.hidden = true;
+    if (nueva.value.length < 8) { err.textContent = 'Usa al menos 8 caracteres.'; err.hidden = false; return; }
+    if (nueva.value !== otra.value) { err.textContent = 'Las dos contraseñas no son iguales.'; err.hidden = false; return; }
+    btn.disabled = true;
+    const { error } = await sb.auth.updateUser({ password: nueva.value });
+    btn.disabled = false;
+    if (error) { err.textContent = /different|same/i.test(error.message) ? 'Escribe una contraseña distinta a la anterior.' : /weak|short|characters/i.test(error.message) ? 'Esa contraseña es muy débil; usa una más larga.' : 'No pudimos guardarla. Inténtalo otra vez.'; err.hidden = false; return; }
+    aviso('Contraseña guardada. Ya puedes entrar con correo y contraseña desde cualquier lugar.');
+    if (cerrar) cerrar(); else { history.replaceState(null, '', volverA); arrancar().catch(mostrarFalla); }
+  } }, dentro ? cuerpo : [el('h1', { text: 'Crea tu contraseña' }), el('p', { text: 'Con ella entras a la Central desde cualquier lugar, sin esperar enlaces.' }), ...cuerpo]);
+  if (dentro) { cerrar = hoja('Cambiar contraseña', [form]); return; }
+  raiz.replaceChildren(el('main', { class: 'sola' }, form));
 }
 function pantallaSinPermiso() {
   raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [
@@ -109,6 +148,7 @@ function pintar() {
       el('canvas', { 'data-orbe': 'breathing', 'data-tinta': '#C9A227', 'data-fondo': '#0B1F3A', style: 'width:36px;height:36px', 'aria-hidden': 'true' }),
       el('div', { class: 'titulo' }, [el('strong', { text: 'Central KNOVA' }), el('small', { text: `${S.sesion.user.email} · ${S.rol}` })]),
       el('button', { class: 'icono-btn', 'aria-label': 'Actualizar', title: 'Actualizar', on: async () => { await cargar(); pintar(); aviso('Actualizado'); }, text: '↻' }),
+      el('button', { class: 'icono-btn', 'aria-label': 'Cambiar contraseña', title: 'Cambiar contraseña', on: () => pantallaContrasena(true), text: '🔑' }),
       el('button', { class: 'icono-btn', 'aria-label': 'Salir', title: 'Salir', on: async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); location.reload(); }, text: '⎋' })
     ]),
     el('nav', { class: 'pestanas', 'aria-label': 'Secciones' }, vistas.map(([id, t]) => el('button', { 'aria-current': S.vista === id ? 'page' : null, on: () => { S.vista = id; pintar(); }, text: t }))),
@@ -334,6 +374,10 @@ function vSolicitudes(c) {
   }) : el('div', { class: 'vacio', text: 'No hay solicitudes pendientes.' })));
 }
 
-sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !S.sesion) setTimeout(() => arrancar().catch(mostrarFalla), 0); });
+let recuperando = false;
+sb.auth.onAuthStateChange((evento) => {
+  if (evento === 'PASSWORD_RECOVERY') { recuperando = true; setTimeout(() => pantallaContrasena(false), 0); return; }
+  if (evento === 'SIGNED_IN' && !S.sesion && !recuperando) setTimeout(() => arrancar().catch(mostrarFalla), 0);
+});
 function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir la Central' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
 arrancar().catch(mostrarFalla);
