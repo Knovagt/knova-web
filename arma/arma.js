@@ -57,6 +57,8 @@ let PLANES = [
 // El módulo clave de cada giro va de regalo (si el plan no lo trae ya)
 let REGALOS = { 'Panadería': 'recetas', 'Restaurante': 'recetas', 'Tienda': 'proveedores', 'Ferretería': 'proveedores',
   'Ropa': 'lealtad', 'Belleza': 'lealtad', 'Distribuidora': 'crm', 'Servicios': 'servicios' };
+const NOMBRE_PLAT = { web: 'Web', android: 'Android', windows: 'Windows' };
+const plataformas = (l) => { const n = l.map((x) => NOMBRE_PLAT[x] || x); return n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n.at(-1) : n.join(''); };
 const planActual = () => PLANES.find((p) => p.id === s.plan) || PLANES[0];
 const delPlan = (id, plan = planActual()) => MODULOS.some((m) => m.id === id && m.cobro === 'incluido') || (plan.modulos_incluidos || []).includes(id);
 const regalo = (plan = planActual()) => { const id = REGALOS[s.rubro]; return id && !delPlan(id, plan) ? id : null; };
@@ -215,27 +217,27 @@ function interruptor(texto, valor, on, extra) {
   ]);
 }
 function grupoEf(icono, titulo, desc, hijos) {
-  return el('div', { class: 'grupo-ef' }, [el('div', { class: 'grupo-cab' }, [el('span', { class: 'grupo-ico', text: icono }), el('div', {}, [el('strong', { text: titulo }), el('span', { text: desc })])]), ...hijos]);
+  return el('div', { class: 'grupo-ef' }, [el('div', { class: 'grupo-cab' }, [el('strong', { text: titulo }), el('span', { text: desc })]), ...hijos]);
 }
 function pintarPaso4() {
   const e = efx(), so = e.sonidos;
-  const probar = (tipo) => el('button', { type: 'button', class: 'mini', 'aria-label': 'Escuchar', on: () => FX.sonar(tipo, { ...e, sonidos: { ...so, [tipo]: true } }), text: '▶' });
+  const probar = (tipo) => el('button', { type: 'button', class: 'mini', 'aria-label': 'Escuchar este sonido', on: () => FX.sonar(tipo, { ...e, sonidos: { ...so, [tipo]: true } }), text: 'Oír' });
   const vol = el('input', { type: 'range', min: '0', max: '1', step: '0.1', value: String(so.volumen), 'aria-label': 'Volumen' });
   vol.addEventListener('change', (ev) => { setEf('sonidos', { volumen: Number(ev.target.value) }); FX.sonar('cobrar', efx()); });
   $('efectos').replaceChildren(
-    grupoEf('◐', 'Fondo animado', 'Lo que se mueve detrás de tu app. Míralo en el teléfono.', [pastillas(FX.OPCIONES.fondo, e.fondo.tipo, (id) => setEf('fondo', { tipo: id }))]),
-    grupoEf('↯', 'Animaciones', 'Qué tan rápido se mueve todo al cambiar de pantalla.', [
+    grupoEf('', 'Fondo animado', 'Lo que se mueve detrás de tu app. Míralo en el teléfono.', [pastillas(FX.OPCIONES.fondo, e.fondo.tipo, (id) => setEf('fondo', { tipo: id }))]),
+    grupoEf('', 'Animaciones', 'Qué tan rápido se mueve todo al cambiar de pantalla.', [
       pastillas(FX.OPCIONES.velocidad, e.animaciones.velocidad, (id) => setEf('animaciones', { velocidad: id })),
       interruptor('Las pantallas entran deslizándose', e.animaciones.entrada, () => setEf('animaciones', { entrada: !e.animaciones.entrada })),
       interruptor('Los botones se hunden al tocarlos', e.animaciones.toque, () => setEf('animaciones', { toque: !e.animaciones.toque }))
     ]),
-    grupoEf('♪', 'Sonidos por acción', 'Escoge en qué momentos suena tu app.', [
+    grupoEf('', 'Sonidos por acción', 'Escoge en qué momentos suena tu app.', [
       interruptor('Al agregar un producto', so.agregar, () => setEf('sonidos', { agregar: !so.agregar }), probar('agregar')),
       interruptor('Al cobrar una venta', so.cobrar, () => setEf('sonidos', { cobrar: !so.cobrar }), probar('cobrar')),
       interruptor('Cuando algo sale mal', so.error, () => setEf('sonidos', { error: !so.error }), probar('error')),
       el('label', { class: 'fila-vol' }, [el('span', { text: 'Volumen' }), vol])
     ]),
-    grupoEf('✦', 'Celebraciones', 'Lo que pasa en la pantalla cuando cierras una venta.', [
+    grupoEf('', 'Celebraciones', 'Lo que pasa en la pantalla cuando cierras una venta.', [
       pastillas(FX.OPCIONES.celebracion, e.celebracion.tipo, (id) => { setEf('celebracion', { tipo: id }); if (id !== 'ninguna') FX.celebrar(efx(), [s.c.acento, s.c.boton, '#7FC8A9', '#F2A7C3']); }),
       interruptor('Que el teléfono vibre', e.celebracion.vibracion, () => setEf('celebracion', { vibracion: !e.celebracion.vibracion }))
     ])
@@ -245,17 +247,18 @@ function pintarPaso4() {
 function resumenEf() {
   const e = efx(), n = (lista, id) => lista.find((x) => x[0] === id)?.[1];
   const sons = ['agregar', 'cobrar', 'error'].filter((k) => e.sonidos[k]).length;
-  return [n(FX.OPCIONES.fondo, e.fondo.tipo), e.celebracion.tipo === 'ninguna' ? 'sin celebración' : n(FX.OPCIONES.celebracion, e.celebracion.tipo), sons ? `${sons} sonido${sons > 1 ? 's' : ''}` : 'sin sonidos'].join(' · ');
+  const partes = [n(FX.OPCIONES.fondo, e.fondo.tipo), e.celebracion.tipo === 'ninguna' ? 'sin celebración' : n(FX.OPCIONES.celebracion, e.celebracion.tipo), sons ? `${sons} sonido${sons > 1 ? 's' : ''}` : 'sin sonidos'];
+  return partes.map((x, i) => (i ? x.toLowerCase() : x)).join(', ');
 }
 function pintarPaso5() {
   $('planes').replaceChildren(...PLANES.map((p) => el('button', { type: 'button', class: 'plan', 'aria-pressed': String(s.plan === p.id), on: () => set({ plan: p.id }) }, [
     el('strong', { text: p.nombre }), el('span', { text: `${q(p.precio_mensual)} al mes` }),
     el('span', { class: 'plan-mods', text: `${MODULOS.filter((m) => delPlan(m.id, p)).length + (regalo(p) ? 1 : 0)} módulos incluidos` }),
-    el('span', { text: `Hasta ${p.max_usuarios} usuarios · ${p.plataformas.join(', ')}` })
+    el('span', { text: `Hasta ${p.max_usuarios} usuarios. ${plataformas(p.plataformas)}.` })
   ])));
   const g = regalo();
   $('incluidos').replaceChildren(
-    ...(g ? [el('span', { class: 'chip-regalo', text: `🎁 ${MODULOS.find((m) => m.id === g)?.nombre || g} · de regalo por ser ${s.rubro.toLowerCase()}` })] : []),
+    ...(g ? [el('span', { class: 'chip-regalo', text: `${MODULOS.find((m) => m.id === g)?.nombre || g} va de regalo por ser ${s.rubro.toLowerCase()}.` })] : []),
     ...MODULOS.filter((m) => delPlan(m.id)).map((m) => el('span', { text: '✓ ' + m.nombre })));
   const reco = RUBROS[s.rubro]?.reco || [];
   const extras = MODULOS.filter((m) => !incluido(m.id)).sort((a, b) => (reco.includes(b.id) ? 1 : 0) - (reco.includes(a.id) ? 1 : 0));
@@ -271,10 +274,10 @@ function pintarPaso6() {
   ['resumen', 'correo', 'creando', 'lista'].forEach((f) => { $('fase-' + f).hidden = f !== fase; });
   const nombres = { clasico: 'Clásico', tarjetas: 'Tarjetas', buscador: 'Buscador' };
   filas($('resumen'), [
-    ['Negocio', `${s.nombre || 'Mi negocio'} · ${s.rubro}`], ['Logo', s.logo ? 'Subido' : 'Iniciales ' + iniciales()],
+    ['Negocio', `${s.nombre || 'Mi negocio'} (${s.rubro.toLowerCase()})`], ['Logo', s.logo ? 'Subido' : 'Iniciales ' + iniciales()],
     ['Menú', nombres[s.estilo] + (s.estilo === 'clasico' ? ', ' + { lado: 'a un lado', arriba: 'arriba', abajo: 'abajo' }[s.pos] : '')],
-    ['Efectos', resumenEf()], ['Plan', `${t.plan.nombre} · ${MODULOS.filter((m) => incluido(m.id)).length} módulos incluidos`],
-    ...(regalo() ? [['Regalo', '🎁 ' + (MODULOS.find((m) => m.id === regalo())?.nombre || regalo())]] : []),
+    ['Efectos', resumenEf()], ['Plan', `${t.plan.nombre}, ${MODULOS.filter((m) => incluido(m.id)).length} módulos incluidos`],
+    ...(regalo() ? [['De regalo', MODULOS.find((m) => m.id === regalo())?.nombre || regalo()]] : []),
     ['Módulos extra', t.elegidos.length ? t.elegidos.map((m) => m.nombre).join(', ') : 'Ninguno']
   ]);
   filas($('totales'), [['Creación de tu app', q(t.plan.precio_creacion)], ...(t.unicos ? [['Módulos de pago único', q(t.unicos)]] : []), '—', ['Hoy pagas', q(t.hoy), 'hoy'], ['Desde el próximo mes', q(t.mensual) + ' al mes']]);
@@ -322,7 +325,7 @@ const wa = (texto) => `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent(
 function pintarPago() {
   const c = s.creado, t = PAGO.transferencia || {}, caja = $('pago');
   const ref = `${c.slug} · ${q(c.hoy)}`;
-  const partes = [el('span', { class: 'etiqueta', text: '¿CÓMO QUIERES PAGAR?' })];
+  const partes = [el('span', { class: 'etiqueta', text: '¿Cómo quieres pagar?' })];
   if (PAGO.enlaceTarjeta) partes.push(el('a', { class: 'opcion alta', href: PAGO.enlaceTarjeta, target: '_blank', rel: 'noopener' }, [el('strong', { text: 'Tarjeta (VisaLink)' }), el('span', { text: `Paga ${q(c.hoy)} con tu tarjeta. En la descripción pon: ${c.slug}` })]));
   else if (PAGO.whatsapp) partes.push(el('a', { class: 'opcion alta', href: wa(`Hola, quiero pagar mi app ${ref} con tarjeta. ¿Me mandan el enlace de pago?`), target: '_blank', rel: 'noopener' }, [el('strong', { text: 'Tarjeta' }), el('span', { text: 'Te mandamos un enlace de pago seguro por WhatsApp.' })]));
   if (t.cuenta) partes.push(el('div', { class: 'caja' }, [
