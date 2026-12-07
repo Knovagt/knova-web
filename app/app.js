@@ -1052,6 +1052,6 @@ sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion)
 function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
 // ---------- Módulos ----------
 const K = { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes,
-  puedeEscribir, fmtCant, ir, pintarApp, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, seCuenta, guardarTextos: (t) => sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: t, p_ajustes: null }), actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
+  puedeEscribir, fmtCant, ir, pintarApp, hojaProducto, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, seCuenta, guardarTextos: (t) => sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: t, p_ajustes: null }), actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
 Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K), modulosNuevos(K));
 arrancar().catch(mostrarFalla);
