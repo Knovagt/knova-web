@@ -98,7 +98,13 @@ export function fondo(ef, tema = {}, contenedor = document.body) {
   const capa = document.createElement('div');
   capa.className = 'fondo-animado fondo-' + tipo; capa.setAttribute('aria-hidden', 'true');
   capa.style.setProperty('--f1', tema.acento || '#C9A227'); capa.style.setProperty('--f2', tema.boton || '#0B1F3A');
-  if (tipo === 'orbe') capa.innerHTML = `<canvas data-orbe="breathing" data-tinta="${tema.acento || '#C9A227'}" data-fondo="${tema.fondo || '#F6F5F2'}" style="width:min(70vw,620px);height:min(70vw,620px)"></canvas>`;
+  if (tipo === 'orbe') {
+    const hex = (v, d) => (/^#[0-9a-f]{3,8}$/i.test(String(v || '')) ? v : d);   // solo colores válidos
+    const lienzo = document.createElement('canvas');
+    lienzo.dataset.orbe = 'breathing'; lienzo.dataset.tinta = hex(tema.acento, '#C9A227'); lienzo.dataset.fondo = hex(tema.fondo, '#F6F5F2');
+    lienzo.style.width = 'min(70vw,620px)'; lienzo.style.height = 'min(70vw,620px)';
+    capa.append(lienzo);
+  }
   contenedor.prepend(capa);
   if (tipo === 'orbe') window.KnovaOrbe?.montarTodos?.(capa);
 }
