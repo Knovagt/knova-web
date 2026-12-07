@@ -4,33 +4,86 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Catálogo</title>
-<meta name="theme-color" content="#0B1F3A">
+<meta name="theme-color" content="#FFFFFF">
 <style>
-  :root{--boton:#0B1F3A;--acento:#C9A227;--fondo:#F6F5F2;--tinta:#15171C;--suave:#5F6470;--borde:#E4E2DC}
-  *{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--fondo);color:var(--tinta)}
-  header{background:var(--boton);color:#fff;padding:28px 20px 22px;text-align:center}
-  header img{width:72px;height:72px;border-radius:18px;object-fit:contain;background:#fff;margin-bottom:8px}
-  header h1{margin:0;font-size:26px}header p{margin:4px 0 0;opacity:.8}
-  .buscar{max-width:880px;margin:-18px auto 0;padding:0 16px}
-  .buscar input{width:100%;height:50px;border-radius:14px;border:1px solid var(--borde);padding:0 16px;font-size:16px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
-  main{max-width:880px;margin:0 auto;padding:16px 16px 100px}
-  h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:22px 0 10px}
-  .rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
-  .prod{background:#fff;border:1px solid var(--borde);border-radius:16px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:110px}
-  .prod strong{font-size:15px}.prod .precio{font-size:18px;font-weight:800;color:var(--boton)}
-  .prod button{border:0;border-radius:10px;background:var(--acento);color:#15171C;font-weight:700;height:38px;font-size:14px}
-  .pedido{position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;margin:0 auto;background:#1F9D55;color:#fff;border-radius:16px;height:56px;display:flex;align-items:center;justify-content:center;font-weight:800;text-decoration:none;box-shadow:0 10px 26px rgba(0,0,0,.2)}
-  .vacio{text-align:center;color:var(--suave);padding:40px 0}
-  footer{text-align:center;font-size:12px;color:var(--suave);padding:20px}
+  :root{--boton:#0B1F3A;--acento:#C9A227;--fondo:#FFFFFF;--tinta:#15171C;--suave:#6B7080;--borde:#E6E4DF;--ok:#1F9D55}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--tinta);-webkit-tap-highlight-color:transparent}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .pagina{max-width:935px;margin:0 auto;padding-bottom:96px}
+
+  /* Perfil */
+  .perfil{display:grid;grid-template-columns:auto 1fr;gap:18px 22px;align-items:center;padding:20px 16px 8px}
+  .avatar{width:86px;height:86px;border-radius:50%;padding:3px;background:conic-gradient(from 210deg,var(--acento),var(--boton),var(--acento))}
+  .avatar > *{width:100%;height:100%;border-radius:50%;border:3px solid var(--fondo);background:#fff;object-fit:contain;display:grid;place-items:center;font-weight:800;font-size:28px;color:var(--boton)}
+  .nombre{font-size:20px;font-weight:700;margin:0 0 6px;word-break:break-word}
+  .cuentas{display:flex;gap:18px;font-size:14px;color:var(--suave)}
+  .cuentas b{color:var(--tinta);font-size:16px;display:block}
+  .bio{grid-column:1/-1;margin:0;font-size:14px}
+  .acciones{grid-column:1/-1;display:flex;gap:8px}
+  .acciones a,.acciones button{flex:1;height:38px;border-radius:10px;border:0;background:#EFEFEF;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--tinta)}
+  .acciones .wa{background:var(--boton);color:#fff}
+
+  /* Historias destacadas = categorías */
+  .destacadas{display:flex;gap:16px;overflow-x:auto;padding:14px 16px 10px;scrollbar-width:none}
+  .destacadas::-webkit-scrollbar{display:none}
+  .destacada{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:72px;flex:0 0 72px}
+  .destacada .aro{width:68px;height:68px;border-radius:50%;padding:3px;background:var(--borde);transition:transform .15s}
+  .destacada[aria-pressed="true"] .aro{background:conic-gradient(from 210deg,var(--acento),var(--boton),var(--acento))}
+  .destacada:active .aro{transform:scale(.94)}
+  .destacada .aro > *{width:100%;height:100%;border-radius:50%;border:3px solid var(--fondo);object-fit:cover;background:#F2F1EE;display:grid;place-items:center;font-weight:800;color:var(--boton)}
+  .destacada span{font-size:12px;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Barra: título de la categoría y búsqueda */
+  .barra{display:flex;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--borde)}
+  .barra h2{margin:0;font-size:15px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .barra input{height:36px;border-radius:10px;border:0;background:#EFEFEF;padding:0 12px;font-size:15px;width:46%;min-width:120px}
+
+  /* Cuadrícula de fotos */
+  .rejilla{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+  .celda{position:relative;aspect-ratio:1;border:0;padding:0;background:#F2F1EE;overflow:hidden}
+  .celda img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}
+  .celda:hover img{transform:scale(1.04)}
+  .celda .sin-foto{position:absolute;inset:0;display:grid;place-items:center;padding:8px;text-align:center;font-weight:700;font-size:13px;color:#fff;background:linear-gradient(135deg,var(--boton),color-mix(in srgb,var(--boton) 60%,var(--acento)))}
+  .celda .precio{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px}
+  .celda .en-pedido{position:absolute;right:6px;top:6px;background:var(--ok);color:#fff;font-size:12px;font-weight:800;min-width:22px;height:22px;border-radius:11px;display:grid;place-items:center;padding:0 6px}
+  @media (min-width:700px){.rejilla{gap:24px;padding:0 16px}.celda{border-radius:4px}.perfil{grid-template-columns:150px 1fr;padding:30px 16px}.avatar{width:150px;height:150px}.bio,.acciones{grid-column:2}}
+
+  /* Detalle de una publicación */
+  .velo{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:10;animation:aparece .2s}
+  .detalle{background:var(--fondo);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;animation:sube .25s cubic-bezier(.2,.8,.2,1)}
+  @media (min-width:700px){.velo{align-items:center}.detalle{border-radius:14px}}
+  .detalle img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+  .detalle .sin-foto{aspect-ratio:1;display:grid;place-items:center;font-size:22px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--boton),color-mix(in srgb,var(--boton) 60%,var(--acento)))}
+  .detalle .cuerpo{padding:14px 16px 20px;display:flex;flex-direction:column;gap:8px}
+  .detalle h3{margin:0;font-size:18px}
+  .detalle .cat{font-size:13px;color:var(--suave)}
+  .detalle .p{font-size:22px;font-weight:800;color:var(--boton)}
+  .detalle p{margin:0;white-space:pre-line}
+  .cantidad{display:flex;align-items:center;gap:12px}
+  .cantidad button{width:42px;height:42px;border-radius:12px;border:1px solid var(--borde);background:#fff;font-size:20px;font-weight:700}
+  .cantidad b{min-width:28px;text-align:center;font-size:18px}
+  .agregar{height:48px;border:0;border-radius:12px;background:var(--acento);font-weight:800;font-size:16px;color:#15171C}
+  .cerrar{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:20px}
+  @keyframes aparece{from{opacity:0}} @keyframes sube{from{transform:translateY(40px);opacity:0}}
+
+  .pedido{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:0 auto;background:var(--ok);color:#fff;border-radius:16px;height:56px;display:flex;align-items:center;justify-content:center;font-weight:800;text-decoration:none;box-shadow:0 10px 26px rgba(0,0,0,.25);z-index:5}
+  .pedido[hidden]{display:none}
+  .vacio{text-align:center;color:var(--suave);padding:48px 16px}
+  footer{text-align:center;font-size:12px;color:var(--suave);padding:24px}
   footer a{color:inherit}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header id="cab"><h1>Catálogo</h1><p>Cargando…</p></header>
-<div class="buscar"><input id="q" type="search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
-<main id="lista"></main>
+<div class="pagina">
+  <section class="perfil" id="perfil"><div class="avatar"><span>…</span></div><div><p class="nombre">Cargando…</p></div></section>
+  <nav class="destacadas" id="destacadas" aria-label="Categorías"></nav>
+  <div class="barra"><h2 id="titulo">Todo</h2><input id="q" type="search" placeholder="Buscar" aria-label="Buscar en el catálogo"></div>
+  <main class="rejilla" id="rejilla"></main>
+  <footer>Hecho con <a href="https://knovagt.com" target="_blank" rel="noopener">KNOVA</a></footer>
+</div>
 <a id="pedido" class="pedido" hidden target="_blank" rel="noopener"></a>
-<footer>Hecho con <a href="https://knovagt.com" target="_blank" rel="noopener">KNOVA</a></footer>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from '../js/config.js';
@@ -38,40 +91,98 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const slug = new URLSearchParams(location.search).get('n');
 const $ = (id) => document.getElementById(id);
 const q = (n) => 'Q' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const el = (t, a = {}, h = []) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (k === 'text') e.textContent = v; else if (k === 'on') e.addEventListener('click', v); else e.setAttribute(k, v); } [].concat(h).forEach((x) => x && e.append(x)); return e; };
-const pedido = {};
-let prods = [], neg = null;
+const el = (t, a = {}, h = []) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (v == null) continue; if (k === 'text') e.textContent = v; else if (k === 'on') e.addEventListener('click', v); else e.setAttribute(k, v); } [].concat(h).forEach((x) => x != null && x !== false && e.append(x)); return e; };
+const iniciales = (t) => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const TODO = 'Todo', OTROS = 'Otros';
+const pedido = {};          // id -> cantidad
+let prods = [], neg = null, cat = decodeURIComponent((location.hash.match(/c=([^&]+)/) || [])[1] || '') || TODO;
+
+const telWa = () => { const t = String(neg?.whatsapp || '').replace(/\D/g, ''); return t ? (t.length === 8 ? '502' + t : t) : ''; };
+const categorias = () => { const vistas = []; prods.forEach((p) => { const c = p.categoria || OTROS; if (!vistas.includes(c)) vistas.push(c); }); return vistas; };
+const portada = (c) => prods.find((p) => (p.categoria || OTROS) === c && p.foto)?.foto;
+
 function pintarPedido() {
-  const items = Object.entries(pedido).filter(([, n]) => n > 0);
-  const tel = String(neg?.whatsapp || '').replace(/\D/g, '');
-  if (!items.length || !tel) { $('pedido').hidden = true; return; }
-  const total = items.reduce((t, [nombre, n]) => t + n * Number(prods.find((p) => p.nombre === nombre)?.precio || 0), 0);
-  const texto = `Hola ${neg.negocio}, quiero pedir:\n` + items.map(([nombre, n]) => `• ${n} × ${nombre}`).join('\n') + `\nTotal aprox.: ${q(total)}`;
-  $('pedido').href = `https://wa.me/${tel.length === 8 ? '502' + tel : tel}?text=${encodeURIComponent(texto)}`;
-  $('pedido').textContent = `Pedir por WhatsApp · ${q(total)}`; $('pedido').hidden = false;
+  const items = Object.entries(pedido).filter(([, n]) => n > 0).map(([id, n]) => [prods.find((p) => p.id === id), n]).filter(([p]) => p);
+  if (!items.length || !telWa()) { $('pedido').hidden = true; return; }
+  const total = items.reduce((t, [p, n]) => t + n * Number(p.precio || 0), 0), piezas = items.reduce((t, [, n]) => t + n, 0);
+  const texto = `Hola ${neg.negocio}, quiero pedir:\n` + items.map(([p, n]) => `• ${n} × ${p.nombre}`).join('\n') + `\nTotal aprox.: ${q(total)}`;
+  $('pedido').href = `https://wa.me/${telWa()}?text=${encodeURIComponent(texto)}`;
+  $('pedido').textContent = `Pedir por WhatsApp · ${piezas} · ${q(total)}`; $('pedido').hidden = false;
 }
+
+function pintarDestacadas() {
+  const cs = categorias();
+  $('destacadas').hidden = cs.length < 2;
+  $('destacadas').replaceChildren(...[TODO, ...cs].map((c) => {
+    const foto = c === TODO ? (neg?.tema?.logo || prods.find((p) => p.foto)?.foto) : portada(c);
+    return el('button', { class: 'destacada', 'aria-pressed': String(cat === c), on: () => elegir(c) }, [
+      el('div', { class: 'aro' }, foto ? el('img', { src: foto, alt: '', loading: 'lazy' }) : el('span', { text: iniciales(c) })),
+      el('span', { text: c })]);
+  }));
+}
+
+function elegir(c) {
+  cat = c;
+  history.replaceState(null, '', c === TODO ? location.pathname + location.search : `${location.pathname}${location.search}#c=${encodeURIComponent(c)}`);
+  pintarDestacadas(); pintar();
+  $('titulo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 function pintar() {
   const t = $('q').value.trim().toLowerCase();
-  const xs = prods.filter((p) => !t || p.nombre.toLowerCase().includes(t));
-  const grupos = {};
-  xs.forEach((p) => (grupos[p.categoria || 'Productos'] ||= []).push(p));
-  $('lista').replaceChildren(...Object.entries(grupos).flatMap(([g, ps]) => [el('h2', { text: g }), el('div', { class: 'rejilla' }, ps.map((p) =>
-    el('div', { class: 'prod' }, [el('strong', { text: p.nombre }), el('span', { class: 'precio', text: q(p.precio) }),
-      neg?.whatsapp ? el('button', { text: pedido[p.nombre] ? `En tu pedido: ${pedido[p.nombre]} · +1` : 'Agregar', on: () => { pedido[p.nombre] = (pedido[p.nombre] || 0) + 1; pintar(); pintarPedido(); } }) : null])))]));
-  if (!xs.length) $('lista').append(el('div', { class: 'vacio', text: prods.length ? 'Nada coincide.' : 'Este catálogo no está disponible.' }));
+  const xs = prods.filter((p) => (cat === TODO || (p.categoria || OTROS) === cat) && (!t || p.nombre.toLowerCase().includes(t) || (p.descripcion || '').toLowerCase().includes(t)));
+  $('titulo').textContent = cat === TODO ? `Todo · ${xs.length}` : `${cat} · ${xs.length}`;
+  $('rejilla').replaceChildren(...xs.map((p) => el('button', { class: 'celda', 'aria-label': `${p.nombre}, ${q(p.precio)}`, on: () => abrir(p) }, [
+    p.foto ? el('img', { src: p.foto, alt: '', loading: 'lazy' }) : el('div', { class: 'sin-foto', text: p.nombre }),
+    el('span', { class: 'precio', text: q(p.precio) }),
+    pedido[p.id] ? el('span', { class: 'en-pedido', text: String(pedido[p.id]) }) : null])));
+  if (!xs.length) $('rejilla').append(el('div', { class: 'vacio', style: 'grid-column:1/-1', text: prods.length ? 'Nada por aquí.' : 'Este catálogo no está disponible.' }));
 }
+
+function abrir(p) {
+  let n = pedido[p.id] || 1;
+  const num = el('b', { text: String(n) });
+  const cambiar = (d) => { n = Math.max(1, n + d); num.textContent = String(n); };
+  const cerrar = () => { velo.remove(); document.removeEventListener('keydown', tecla); };
+  const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
+  const velo = el('div', { class: 'velo', role: 'dialog', 'aria-modal': 'true', 'aria-label': p.nombre }, el('article', { class: 'detalle', style: 'position:relative' }, [
+    el('button', { class: 'cerrar', 'aria-label': 'Cerrar', text: '×', on: cerrar }),
+    p.foto ? el('img', { src: p.foto, alt: p.nombre }) : el('div', { class: 'sin-foto', text: p.nombre }),
+    el('div', { class: 'cuerpo' }, [
+      p.categoria ? el('span', { class: 'cat', text: p.categoria }) : null,
+      el('h3', { text: p.nombre }),
+      el('span', { class: 'p', text: q(p.precio) }),
+      p.descripcion ? el('p', { text: p.descripcion }) : null,
+      telWa() ? el('div', { class: 'cantidad' }, [el('button', { 'aria-label': 'Menos', text: '−', on: () => cambiar(-1) }), num, el('button', { 'aria-label': 'Más', text: '+', on: () => cambiar(1) })]) : null,
+      telWa() ? el('button', { class: 'agregar', text: pedido[p.id] ? 'Actualizar mi pedido' : 'Agregar a mi pedido', on: () => { pedido[p.id] = n; cerrar(); pintar(); pintarPedido(); } })
+        : el('p', { class: 'cat', text: 'Pregunta por este producto directamente en el negocio.' })
+    ])]));
+  velo.addEventListener('click', (e) => { if (e.target === velo) cerrar(); });
+  document.addEventListener('keydown', tecla);
+  document.body.append(velo);
+}
+
 const { data, error } = slug ? await sb.rpc('catalogo_publico', { p_slug: slug }) : { data: [] };
 prods = data || [];
 neg = prods[0] ? { negocio: prods[0].negocio, tema: prods[0].tema || {}, whatsapp: prods[0].whatsapp } : null;
 if (neg) {
   const t = neg.tema, r = document.documentElement.style;
-  if (t.boton) r.setProperty('--boton', t.boton); if (t.acento) r.setProperty('--acento', t.acento); if (t.fondo) r.setProperty('--fondo', t.fondo);
-  document.querySelector('meta[name=theme-color]').content = t.menu || t.boton || '#0B1F3A';
+  if (t.boton) r.setProperty('--boton', t.boton); if (t.acento) r.setProperty('--acento', t.acento);
   document.title = `${neg.negocio} · Catálogo`;
-  $('cab').replaceChildren(...[t.logo ? el('img', { src: t.logo, alt: '' }) : null, el('h1', { text: neg.negocio }), el('p', { text: neg.whatsapp ? 'Elige lo que quieres y pídelo por WhatsApp' : 'Nuestros productos' })].filter(Boolean));
-} else $('cab').replaceChildren(el('h1', { text: 'Catálogo' }), el('p', { text: error ? 'No pudimos cargarlo. Intenta de nuevo.' : 'Este catálogo no está disponible.' }));
+  if (!categorias().includes(cat)) cat = TODO;
+  $('perfil').replaceChildren(
+    el('div', { class: 'avatar' }, t.logo ? el('img', { src: t.logo, alt: '' }) : el('span', { text: iniciales(neg.negocio) })),
+    el('div', {}, [el('p', { class: 'nombre', text: neg.negocio }),
+      el('div', { class: 'cuentas' }, [el('span', {}, [el('b', { text: String(prods.length) }), 'publicaciones']), el('span', {}, [el('b', { text: String(categorias().length) }), categorias().length === 1 ? 'categoría' : 'categorías'])])]),
+    el('p', { class: 'bio', text: telWa() ? 'Toca una foto para verla y armar tu pedido por WhatsApp.' : 'Nuestro catálogo.' }),
+    el('div', { class: 'acciones' }, [
+      telWa() ? el('a', { class: 'wa', href: `https://wa.me/${telWa()}?text=${encodeURIComponent('Hola ' + neg.negocio + ', vi su catálogo.')}`, target: '_blank', rel: 'noopener', text: 'Mensaje' }) : null,
+      el('button', { text: 'Compartir', on: async (ev) => { const u = location.href, b = ev.currentTarget; try { if (navigator.share) await navigator.share({ title: neg.negocio, url: u }); else { await navigator.clipboard.writeText(u); b.textContent = 'Enlace copiado'; setTimeout(() => { b.textContent = 'Compartir'; }, 1800); } } catch { /* cancelado */ } } })]));
+} else {
+  $('perfil').replaceChildren(el('div', {}, [el('p', { class: 'nombre', text: 'Catálogo' }), el('p', { class: 'bio', text: error ? 'No pudimos cargarlo. Intenta de nuevo.' : 'Este catálogo no está disponible.' })]));
+}
 $('q').addEventListener('input', pintar);
-pintar();
+pintarDestacadas(); pintar();
 </script>
 </body>
 </html>
