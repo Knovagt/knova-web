@@ -617,17 +617,38 @@ async function pProductos(c) {
   };
   const recargar = async () => { await cargarProductos(true); pintar(); };
   const { caja } = cajaBusca('Buscar producto', pintar);
-  c.append(el('div', { class: 'barra-acciones' }, [caja, puedeEscribir() ? el('button', { class: 'btn', on: () => hojaProducto(null, recargar) }, [icono('mas', 20), 'Nuevo']) : null]), lista);
+  c.append(el('div', { class: 'barra-acciones' }, [caja, puedeEscribir() ? el('button', { class: 'btn sec', 'aria-label': 'Escanear para agregar', title: 'Escanear para agregar', on: () => agregarEscaneando(recargar) }, icono('codigo', 20)) : null, puedeEscribir() ? el('button', { class: 'btn', on: () => hojaProducto(null, recargar) }, [icono('mas', 20), 'Nuevo']) : null]), lista);
   pintar();
 }
-function hojaProducto(p, alGuardar) {
+// Busca el nombre de un producto por su código en la base abierta de Open Food Facts (gratis, sin llave)
+async function nombrePorCodigo(cod) {
+  if (!/^\d{8,14}$/.test(cod)) return null;
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,product_name_es,brands,quantity`, { signal: ctl.signal });
+    const j = await r.json(); const x = j?.product;
+    const n = (x?.product_name_es || x?.product_name || '').trim();
+    if (!n) return null;
+    const marca = (x.brands || '').split(',')[0].trim();
+    return [n, marca && !n.toLowerCase().includes(marca.toLowerCase()) ? marca : '', x.quantity || ''].filter(Boolean).join(' ').slice(0, 120);
+  } catch { return null; }
+}
+// Escanear para agregar: si ya existe lo abre, si no abre "Nuevo producto" con el código puesto
+function agregarEscaneando(alGuardar) {
+  escanear((cod) => {
+    const ya = E.productos.find((x) => x.codigo_barras === cod);
+    if (ya) { aviso('Ya lo tienes: ' + ya.nombre); hojaProducto(ya, alGuardar); }
+    else hojaProducto(null, alGuardar, { codigo: cod });
+  });
+}
+function hojaProducto(p, alGuardar, pre = {}) {
   const nuevo = !p;
   const f = {
     nombre: el('input', { value: p?.nombre || '', required: true, maxlength: '120' }),
     precio: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: p ? p.precio : '' }),
     costo: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: p ? p.costo : '' }),
     sku: el('input', { value: p?.sku || '', placeholder: 'Opcional' }),
-    codigo: el('input', { value: p?.codigo_barras || '', placeholder: 'Escanéalo o escríbelo', inputmode: 'numeric' }),
+    codigo: el('input', { value: p?.codigo_barras || pre.codigo || '', placeholder: 'Escanéalo o escríbelo', inputmode: 'numeric' }),
     minimo: el('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', value: p ? p.stock_minimo : '0' }),
     cantidad: el('input', { type: 'number', inputmode: 'decimal', step: '1', placeholder: nuevo ? '0' : 'Ej. 10 o -2' }),
     cuenta: el('input', { type: 'checkbox', role: 'switch', ...(sinConteo(p) ? {} : { checked: '' }) }),
@@ -707,7 +728,7 @@ function hojaProducto(p, alGuardar) {
     const catSel = f.categoria.value && f.categoria.value !== '__nueva' ? f.categoria.value : null;
     const datos = { nombre, precio, costo, sku: f.sku.value.trim() || null, stock_minimo: Number(f.minimo.value || 0), extra, categoria_id: catSel };
     const conStock = !extra.sin_conteo && !extra.componentes;
-    if (E.modulos.includes('codigos')) datos.codigo_barras = f.codigo.value.trim() || null;
+    datos.codigo_barras = f.codigo.value.trim() || null;
     let id = p?.id, error;
     if (nuevo) { const r = await sb.from('productos').insert(datos).select('id').single(); id = r.data?.id; error = r.error; }
     else ({ error } = await sb.from('productos').update(datos).eq('id', id));
@@ -732,7 +753,19 @@ function hojaProducto(p, alGuardar) {
     if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
     cerrar(); aviso('Producto en la papelera (30 días para recuperarlo)'); alGuardar();
   });
+  async function leerCodigo(cod) {
+    f.codigo.value = cod;
+    const otro = E.productos.find((x) => x.codigo_barras === cod && x.id !== p?.id);
+    if (otro) { aviso(`Ese código ya es de "${otro.nombre}"`); return; }
+    if (nuevo && !f.nombre.value.trim()) {
+      f.nombre.placeholder = 'Buscando el nombre…';
+      const n = await nombrePorCodigo(cod);
+      f.nombre.placeholder = '';
+      if (n && !f.nombre.value.trim()) { f.nombre.value = n; f.precio.focus(); aviso('Encontramos el nombre. Revísalo y ponle precio.'); } else if (!f.nombre.value.trim()) f.nombre.focus();
+    }
+  }
   const cerrar = hoja(nuevo ? 'Nuevo producto' : p.nombre, [
+    el('div', { class: 'fila-boton' }, [el('label', { class: 'campo' }, ['Código de barras', f.codigo]), el('button', { type: 'button', class: 'btn sec', 'aria-label': 'Escanear código de barras', on: () => escanear(leerCodigo) }, icono('codigo', 20))]),
     el('label', { class: 'campo' }, ['Nombre', f.nombre]),
     el('div', { class: 'fila2' }, [el('label', { class: 'campo' }, ['Precio de venta', f.precio]), el('label', { class: 'campo' }, ['Costo', f.costo])]),
     el('label', { class: 'campo' }, ['SKU o código', f.sku]),
@@ -742,11 +775,11 @@ function hojaProducto(p, alGuardar) {
     E.modulos.includes('catalogo') ? el('label', { class: 'campo-switch' }, [f.catalogo, el('span', {}, [el('strong', { text: 'Mostrar en el catálogo' }), el('small', { text: 'Apágalo para insumos que no vendes.' })])]) : null,
     filaGrupo, cajaPartes, filaCuenta,
     camposStock[camposStock.push(el('label', { class: 'campo' }, ['Avisar cuando queden', f.minimo])) - 1],
-    E.modulos.includes('codigos') ? el('div', { class: 'fila-boton' }, [el('label', { class: 'campo' }, ['Código de barras', f.codigo]), el('button', { type: 'button', class: 'btn sec', 'aria-label': 'Escanear', on: () => escanear((cod) => { f.codigo.value = cod; }) }, icono('codigo', 20))]) : null,
     camposStock[camposStock.push(el('label', { class: 'campo' }, [nuevo ? 'Cuántos tienes ahora' : `Sumar o restar existencias (hoy: ${fmtCant(E.stock[p.id])})`, f.cantidad])) - 1],
     err, puedeEscribir() ? btn : el('p', { class: 'ayuda', text: 'Solo lectura mientras la app esté suspendida.' }), borrar
   ]);
   pintarPartes(); ajustarVista();
+  if (pre.codigo) leerCodigo(pre.codigo);
 }
 
 // ---------- Ventas ----------
@@ -1052,6 +1085,6 @@ sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' && !E.sesion)
 function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [el('h1', { text: 'No pudimos abrir tu app' }), el('p', { text: mensajeError(e) }), el('button', { class: 'btn acento ancho', on: () => location.reload(), text: 'Reintentar' })]))); }
 // ---------- Módulos ----------
 const K = { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes,
-  puedeEscribir, fmtCant, ir, pintarApp, hojaProducto, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, seCuenta, guardarTextos: (t) => sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: t, p_ajustes: null }), actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
+  puedeEscribir, fmtCant, ir, pintarApp, hojaProducto, agregarEscaneando, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, seCuenta, guardarTextos: (t) => sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: t, p_ajustes: null }), actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
 Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K), modulosNuevos(K));
 arrancar().catch(mostrarFalla);
