@@ -474,3 +474,46 @@ Promise.all([
 }).catch(() => { /* usamos el respaldo */ });
 // Supabase pide no llamar a la base dentro de este aviso: lo dejamos para el siguiente momento.
 sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION') setTimeout(crearSiHaySesion, 0); });
+
+// ---------- Movimiento: cielo, foco del cursor, chispas y ondas ----------
+{
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cielo = (donde, orbe) => {
+    if (!donde || donde.querySelector(':scope > .cielo')) return;
+    const c = document.createElement('div'); c.className = 'cielo'; c.setAttribute('aria-hidden', 'true');
+    c.innerHTML = '<span class="luz l1"></span><span class="luz l2"></span><span class="luz l3"></span><div class="estrellas"></div><span class="foco"></span>'
+      + Array.from({ length: 7 }, (_, i) => `<i class="titila" style="left:${(i * 37 + 11) % 92}%;top:${(i * 53 + 7) % 88}%;animation-delay:${(i * .45).toFixed(2)}s"></i>`).join('')
+      + `<canvas data-orbe="${orbe}" data-tinta="#C9A227" data-fondo="#0B1F3A" style="width:${donde.classList.contains('intro-fono') ? 520 : 420}px;height:${donde.classList.contains('intro-fono') ? 520 : 420}px"></canvas>`;
+    donde.prepend(c);
+    if (!quieto) window.KnovaOrbe?.montarTodos?.(c);
+    donde.addEventListener('pointermove', (ev) => {
+      const r = donde.getBoundingClientRect();
+      c.style.setProperty('--fx', ev.clientX - r.left + 'px'); c.style.setProperty('--fy', ev.clientY - r.top + 'px');
+    }, { passive: true });
+  };
+  cielo(document.querySelector('.intro-fono'), 'weaving');
+  cielo(document.querySelector('.vista'), 'breathing');
+  const fono = document.querySelector('.fono-demo'), introF = document.querySelector('.intro-fono');
+  introF?.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType !== 'mouse' || !fono) return;
+    const r = introF.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - .5, y = (ev.clientY - r.top) / r.height - .5;
+    fono.style.transition = "rotate .4s ease-out"; fono.style.rotate = `${-y} ${x} 0 ${Math.hypot(x, y) * 30}deg`;
+  }, { passive: true });
+  if (!quieto) {
+    document.addEventListener('click', (ev) => {
+      const b = ev.target.closest('.btn-pri, .btn-sec');
+      if (b) {
+        const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), o = document.createElement('span');
+        o.className = 'onda'; o.style.cssText = `width:${d}px;height:${d}px;left:${ev.clientX - r.left - d / 2}px;top:${ev.clientY - r.top - d / 2}px`;
+        b.append(o); setTimeout(() => o.remove(), 650);
+      }
+      if (ev.target.closest('.opcion, .modulo, .plan, .pastilla, .muestra, .interruptor') && ev.clientX) {
+        for (let i = 0; i < 10; i++) {
+          const ch = document.createElement('i'), a = (i / 10) * Math.PI * 2 + Math.random() * .5, dist = 22 + Math.random() * 26;
+          ch.className = 'chispa'; ch.style.cssText = `left:${ev.clientX - 3}px;top:${ev.clientY - 3}px;--dx:${Math.cos(a) * dist}px;--dy:${Math.sin(a) * dist}px`;
+          document.body.append(ch); setTimeout(() => ch.remove(), 750);
+        }
+      }
+    });
+  }
+}
