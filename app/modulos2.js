@@ -22,6 +22,8 @@ export function modulosExtra(K) {
     crm: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
     evidencias: 'M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
     catalogo: 'M4 4h7v16H4zM13 4h7v16h-7zM6 8h3M15 8h3',
+    ojo: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
+    'ojo-no': 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2',
     asistente: 'M12 3v3M5 9h14v10H5zM9 13h.01M15 13h.01M9 17h6',
     whatsapp: 'M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6zM9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 .8c-1-.4-1.9-1.3-2.3-2.3l.8-1-1-2z',
     fel: 'M6 2h9l5 5v15H6zM15 2v5h5M9 13l2 2 4-4'
@@ -440,7 +442,7 @@ export function modulosExtra(K) {
     const texto = `Mira nuestro catálogo de ${E.negocio.nombre}: ${enlace}`;
     c.append(el('section', { class: 'panel' }, [
       el('h2', { text: 'Tu catálogo en línea' }),
-      el('p', { class: 'ayuda', text: 'Muestra tus productos con precio y un botón para pedir por WhatsApp. Se actualiza solo con tu inventario.' }),
+      el('p', { class: 'ayuda', text: 'Tus clientes ven tus productos con foto y precio, y te piden por WhatsApp.' }),
       el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: enlace })])]),
       el('div', { class: 'fila2' }, [
         el('button', { class: 'btn sec', text: 'Copiar enlace', on: async () => { try { await navigator.clipboard.writeText(enlace); aviso('Enlace copiado'); } catch { aviso(enlace); } } }),
@@ -448,6 +450,55 @@ export function modulosExtra(K) {
       el('a', { class: 'btn acento ancho', href: `https://wa.me/?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener', text: 'Compartir por WhatsApp' }),
       E.negocio.telefono ? null : el('p', { class: 'ayuda', text: 'Para que te pidan por WhatsApp, pídenos que agreguemos tu número a tu app.' })
     ]));
+
+    // Lo que ve el cliente: el vendedor agrega, pone foto y decide qué se muestra
+    const visible = (p) => p.extra?.catalogo !== false && !(p.extra?.sin_conteo && !Number(p.precio));
+    let filtro = 'todos';
+    const resumen = el('p', { class: 'ayuda' });
+    const chips = el('div', { class: 'filtros-cat', role: 'group', 'aria-label': 'Filtrar' });
+    const rejilla = el('div', { class: 'cat-rejilla' });
+    const { caja, inp } = cajaBusca('Buscar producto', () => pintar());
+    inp.value = ''; E.busca = '';
+    const recargar = async () => { await cargarProductos(true); pintar(); };
+    async function alternar(p) {
+      const extra = { ...(p.extra || {}) };
+      if (visible(p)) extra.catalogo = false; else delete extra.catalogo;
+      if (!visible({ ...p, extra }) && extra.catalogo !== false) { aviso('Ponle precio para mostrarlo'); return; }
+      const { error } = await sb.from('productos').update({ extra }).eq('id', p.id);
+      if (error) { aviso(mensajeError(error)); return; }
+      p.extra = extra; pintar(); aviso(visible(p) ? 'Ahora se muestra' : 'Oculto del catálogo');
+    }
+    function pintar() {
+      const todos = E.productos || [];
+      const vis = todos.filter(visible), conFoto = vis.filter((p) => p.foto);
+      resumen.textContent = `${vis.length} de ${todos.length} productos se muestran · ${conFoto.length} con foto`;
+      const opciones = [['todos', 'Todos'], ['visibles', 'Se muestran'], ['ocultos', 'Ocultos'], ['sinfoto', 'Sin foto']];
+      chips.replaceChildren(...opciones.map(([k, t]) => el('button', { type: 'button', class: 'chip-filtro', 'aria-pressed': String(filtro === k), text: t, on: () => { filtro = k; pintar(); } })));
+      const b = (inp.value || '').trim().toLowerCase();
+      const lista = todos.filter((p) => (filtro === 'todos' || (filtro === 'visibles' ? visible(p) : filtro === 'ocultos' ? !visible(p) : visible(p) && !p.foto))
+        && (!b || p.nombre.toLowerCase().includes(b)));
+      if (!lista.length) { rejilla.replaceChildren(el('div', { class: 'vacio', text: todos.length ? 'Nada por aquí.' : 'Aún no tienes productos. Agrega el primero.' })); return; }
+      rejilla.replaceChildren(...lista.map((p) => {
+        const ve = visible(p);
+        const foto = p.foto ? el('img', { src: p.foto, alt: '', loading: 'lazy' }) : el('span', { class: 'sin-foto', text: puedeEscribir() ? '+ Foto' : (p.nombre[0] || '?').toUpperCase() });
+        return el('div', { class: 'cat-item' + (ve ? '' : ' oculto') }, [
+          el('button', { type: 'button', class: 'cat-abrir', 'aria-label': 'Editar ' + p.nombre, on: () => puedeEscribir() ? K.hojaProducto(p, recargar) : null }, [
+            foto, el('span', { class: 'cat-precio', text: q(p.precio) })]),
+          el('div', { class: 'cat-pie' }, [
+            el('span', { class: 'cat-nombre', text: p.nombre }),
+            puedeEscribir() ? el('button', { type: 'button', class: 'cat-ojo', 'aria-pressed': String(ve), 'aria-label': ve ? 'Ocultar del catálogo' : 'Mostrar en el catálogo', title: ve ? 'Se muestra' : 'Oculto', on: () => alternar(p) },
+              [icono(ve ? 'ojo' : 'ojo-no', 18)]) : null])
+        ]);
+      }));
+    }
+    c.append(el('section', { class: 'panel' }, [
+      el('div', { class: 'cabeza-panel' }, [el('h2', { text: 'Lo que ve tu cliente' }),
+        puedeEscribir() ? el('button', { class: 'btn', on: () => K.hojaProducto(null, recargar) }, [icono('mas', 20), 'Agregar']) : null]),
+      resumen, el('p', { class: 'ayuda', text: 'Toca un producto para subirle foto, categoría o descripción. El ojo lo muestra u oculta.' }),
+      caja, chips, rejilla
+    ]));
+    rejilla.append(el('div', { class: 'vacio', text: 'Cargando…' }));
+    cargarProductos().then(pintar).catch((e) => rejilla.replaceChildren(el('p', { class: 'error', text: mensajeError(e) })));
   }
 
   // ===================== Asistente (versión básica, sin IA todavía) =====================
