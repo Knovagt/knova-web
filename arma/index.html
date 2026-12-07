@@ -5,18 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arma tu app · KNOVA</title>
 <meta name="description" content="Escoge tu logo, tus colores, tu menú y tus módulos. Tu app de inventario y ventas, lista en minutos.">
-<meta name="theme-color" content="#0B1F3A">
+<meta name="theme-color" content="#060A14">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="arma.css">
 </head>
 <body>
+<div class="escena" aria-hidden="true">
+  <span class="luz l1"></span><span class="luz l2"></span><span class="luz l3"></span>
+  <div class="estrellas"></div>
+  <canvas class="orbe-fondo" data-orbe="weaving" data-tinta="#C9A227" data-fondo="#060A14" style="width:560px;height:560px"></canvas>
+</div>
+
+<section class="intro" id="intro" hidden>
+  <div class="intro-texto">
+    <span class="intro-sello">KNOVA · Arma tu app</span>
+    <h2>Tu negocio merece<br><em>su propia app.</em></h2>
+    <p>Inventario, ventas y clientes con tu logo y tus colores. La armas tú, aquí, en unos 3 minutos, y la ves crecer mientras eliges.</p>
+    <button type="button" class="btn-pri grande-cta" id="empezar">Empezar a armarla <span aria-hidden="true">→</span></button>
+    <ul class="intro-puntos"><li>Sin instalar nada</li><li>Funciona en celular y computadora</li><li>Pagas cuando la quieras activar</li></ul>
+  </div>
+  <div class="intro-fono" aria-hidden="true">
+    <div class="fono-demo"><i class="d-cab"></i><i class="d-a"></i><i class="d-b"></i><i class="d-c"></i><i class="d-d"></i><i class="d-e"></i></div>
+  </div>
+</section>
+
 <div class="pagina">
   <header class="cabeza">
     <div class="marca">
       <svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="#C9A227" stroke-width="1.4" aria-hidden="true"><path d="M2 15V1h5a4 4 0 0 1 0 8H2M7 9l5 6"/></svg>
       <strong>KNOVA</strong>
       <span id="contador-paso" class="paso-num">Paso 1 de 7</span>
+      <button type="button" class="sonido" id="sonido" aria-pressed="true" aria-label="Sonido"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="ondas" d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></button>
     </div>
     <div class="barra" id="barra" aria-hidden="true"></div>
     <h1 id="titulo">Cuéntanos de tu negocio</h1>
@@ -24,10 +44,11 @@
 
   <div class="cuerpo">
     <aside class="vista" id="vista" aria-label="Vista previa de tu app">
-      <div class="telefono" id="telefono">
+      <div class="escenario"><div class="telefono" id="telefono">
         <div class="t-cabeza" id="t-cabeza"><span class="t-logo" id="t-logo"></span><span class="t-nombre" id="t-nombre">Mi negocio</span></div>
         <div class="t-cuerpo" id="t-cuerpo"></div>
-      </div>
+        <div class="t-fx" aria-hidden="true"></div>
+      </div><div class="sombra-fono"></div></div>
       <p class="vista-nota">Así se va viendo tu app</p>
     </aside>
 
@@ -80,7 +101,7 @@
       <section class="paso" data-paso="4" hidden>
         <div id="efectos" class="lista"></div>
         <div id="interruptores" class="lista"></div>
-        <button type="button" class="opcion" id="probar-efecto">Probar: “¡Venta cerrada!”</button>
+        <button type="button" class="btn-sec probar" id="probar-efecto">✦ Probar una venta</button>
       </section>
 
       <!-- 6 · Módulos -->
