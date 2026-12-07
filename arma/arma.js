@@ -9,14 +9,14 @@ const GUARDADO = 'knova-arma-v1';
 // ---------- Catálogos ----------
 const TITULOS = ['Cuéntanos de tu negocio', 'Tu logo', 'Tus colores', 'Tipo de menú', 'Efectos', 'Módulos y plan', 'Revisa y activa'];
 const RUBROS = {
-  'Panadería':     { plantilla: 'bakery', reco: ['recetas', 'caja', 'lotes'] },
-  'Tienda':        { plantilla: 'retail', reco: ['caja', 'codigos', 'proveedores'] },
-  'Ferretería':    { plantilla: 'retail', reco: ['cotizaciones', 'codigos', 'proveedores'] },
-  'Ropa':          { plantilla: 'retail', reco: ['catalogo', 'lealtad'] },
-  'Belleza':       { plantilla: 'retail', reco: ['lealtad', 'whatsapp'] },
-  'Restaurante':   { plantilla: 'bakery', reco: ['recetas', 'caja', 'mermas'] },
-  'Distribuidora': { plantilla: 'retail', reco: ['cotizaciones', 'proveedores', 'crm'] },
-  'Servicios':     { plantilla: 'retail', reco: ['servicios', 'evidencias', 'whatsapp'] }
+  'Panadería':     { plantilla: 'bakery', reco: ['caja', 'mermas', 'lotes', 'costos', 'proveedores', 'codigos', 'conteo', 'por_cobrar', 'gastos', 'reabastecer', 'metas', 'lealtad', 'cotizaciones'] },
+  'Tienda':        { plantilla: 'retail', reco: ['caja', 'codigos', 'conteo', 'reabastecer', 'mermas', 'por_cobrar', 'gastos', 'descuentos', 'costos', 'lealtad', 'metas', 'lotes', 'cotizaciones'] },
+  'Ferretería':    { plantilla: 'retail', reco: ['codigos', 'cotizaciones', 'conteo', 'mermas', 'por_cobrar', 'caja', 'reabastecer', 'garantias', 'costos', 'gastos', 'por_pagar', 'crm', 'descuentos'] },
+  'Ropa':          { plantilla: 'retail', reco: ['caja', 'codigos', 'por_cobrar', 'descuentos', 'catalogo', 'conteo', 'costos', 'gastos', 'metas', 'crm', 'reabastecer', 'cotizaciones', 'mermas'] },
+  'Belleza':       { plantilla: 'retail', reco: ['citas', 'caja', 'asistencia', 'descuentos', 'crm', 'costos', 'gastos', 'metas', 'conteo', 'por_cobrar', 'catalogo', 'mermas', 'codigos'] },
+  'Restaurante':   { plantilla: 'bakery', reco: ['caja', 'mermas', 'costos', 'proveedores', 'gastos', 'asistencia', 'lotes', 'conteo', 'descuentos', 'reabastecer', 'metas', 'por_pagar', 'catalogo'] },
+  'Distribuidora': { plantilla: 'retail', reco: ['cotizaciones', 'proveedores', 'por_cobrar', 'codigos', 'conteo', 'lotes', 'por_pagar', 'caja', 'reabastecer', 'metas', 'gastos', 'costos', 'mermas'] },
+  'Servicios':     { plantilla: 'retail', reco: ['citas', 'cotizaciones', 'evidencias', 'garantias', 'por_cobrar', 'caja', 'crm', 'gastos', 'asistencia', 'costos', 'metas', 'por_pagar', 'conteo'] }
 };
 const PALETAS = {
   boton:  { nombre: 'Botones',           colores: ['#5A3825', '#0B1F3A', '#1F4D3A', '#6B2147', '#C2410C', '#0F766E'] },
@@ -35,7 +35,10 @@ const DETALLES = {
   lotes: 'Avisa antes de que algo se venza', mermas: 'Lo que se pierde o se daña', conteo: 'Cuenta tu inventario real',
   codigos: 'Vende escaneando', recetas: 'Costo real de cada producto', servicios: 'Agenda y seguimiento',
   lealtad: 'Tus clientes juntan puntos', catalogo: 'Para compartir por WhatsApp', evidencias: 'Fotos por servicio o pedido',
-  asistente: 'Pregúntale lo que sea a tu app', whatsapp: 'Pedido listo, recordatorios', fel: 'Factura electrónica de la SAT'
+  asistente: 'Pregúntale lo que sea a tu app', whatsapp: 'Pedido listo, recordatorios', fel: 'Factura electrónica de la SAT',
+  por_cobrar: 'Fiado, apartados y abonos', gastos: 'Lo que sale de caja cada día', por_pagar: 'Lo que debes y cuándo vence',
+  citas: 'Agenda con recordatorio por WhatsApp', reabastecer: 'Qué pedir antes de que se acabe', asistencia: 'Entradas, salidas y comisiones',
+  metas: 'Cuánto quieres vender al mes', descuentos: 'Descuentos y promociones al cobrar', garantias: 'Quién tiene garantía y hasta cuándo'
 };
 // Respaldo por si no carga el catálogo (mismos precios que la base)
 let MODULOS = [
@@ -46,12 +49,15 @@ let MODULOS = [
   ['lealtad', 'Puntos de lealtad', 'unico', 200], ['servicios', 'Servicios por fases', 'unico', 250], ['crm', 'CRM', 'unico', 200],
   ['mermas', 'Mermas', 'unico', 100], ['conteo', 'Conteo físico', 'unico', 100], ['costos', 'Calculadora de costos', 'unico', 150],
   ['sucursales', 'Sucursales', 'unico', 300], ['catalogo', 'Catálogo tipo revista', 'mensual', 30], ['evidencias', 'Fotos de evidencia', 'mensual', 30],
-  ['asistente', 'Asistente con IA', 'mensual', 50], ['whatsapp', 'Avisos por WhatsApp', 'mensual', 50], ['fel', 'Factura electrónica FEL', 'mensual', 80]
-].map(([id, nombre, cobro, precio]) => ({ id, nombre, cobro, precio }));
+  ['asistente', 'Asistente con IA', 'mensual', 50], ['whatsapp', 'Avisos por WhatsApp', 'mensual', 50], ['fel', 'Factura electrónica FEL', 'mensual', 80],
+  ['por_cobrar', 'Créditos y apartados', 'unico', 150], ['gastos', 'Gastos y caja chica', 'unico', 100], ['por_pagar', 'Cuentas por pagar', 'unico', 150],
+  ['citas', 'Agenda de citas', 'unico', 200], ['reabastecer', 'Pedido sugerido', 'unico', 100], ['asistencia', 'Asistencia y comisiones', 'unico', 200],
+  ['metas', 'Metas de venta', 'unico', 100], ['descuentos', 'Descuentos y promociones', 'unico', 150], ['garantias', 'Garantías', 'unico', 100]
+].map(([id, nombre, cobro, precio]) => ({ id, nombre, cobro, precio, usa_servicio_externo: ['asistente', 'whatsapp', 'fel'].includes(id) }));
 let PLANES = [
-  { id: 'cloud', nombre: 'Cloud', precio_creacion: 300, precio_mensual: 150, max_usuarios: 3, plataformas: ['web', 'android'],
+  { id: 'cloud', nombre: 'Cloud', precio_creacion: 300, precio_mensual: 150, max_usuarios: 3, plataformas: ['web', 'android'], espacios: 6,
     modulos_incluidos: ['caja', 'codigos', 'conteo', 'mermas', 'costos', 'cotizaciones'] },
-  { id: 'multi', nombre: 'Multiplataforma', precio_creacion: 300, precio_mensual: 250, max_usuarios: 8, plataformas: ['web', 'android', 'windows'],
+  { id: 'multi', nombre: 'Multiplataforma', precio_creacion: 300, precio_mensual: 250, max_usuarios: 8, plataformas: ['web', 'android', 'windows'], espacios: 11,
     modulos_incluidos: ['caja', 'codigos', 'conteo', 'mermas', 'costos', 'cotizaciones', 'proveedores', 'lotes', 'lealtad', 'crm', 'catalogo'] }
 ];
 // El módulo clave de cada giro va de regalo (si el plan no lo trae ya)
@@ -60,16 +66,43 @@ let REGALOS = { 'Panadería': 'recetas', 'Restaurante': 'recetas', 'Tienda': 'pr
 const NOMBRE_PLAT = { web: 'Web', android: 'Android', windows: 'Windows' };
 const plataformas = (l) => { const n = l.map((x) => NOMBRE_PLAT[x] || x); return n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n.at(-1) : n.join(''); };
 const planActual = () => PLANES.find((p) => p.id === s.plan) || PLANES[0];
-const delPlan = (id, plan = planActual()) => MODULOS.some((m) => m.id === id && m.cobro === 'incluido') || (plan.modulos_incluidos || []).includes(id);
-const regalo = (plan = planActual()) => { const id = REGALOS[s.rubro]; return id && !delPlan(id, plan) ? id : null; };
-const incluido = (id) => delPlan(id) || regalo() === id;
+// ---------- La caja (como armar un sándwich) ----------
+// Cada plan da espacios libres; el cliente los llena con lo que quiera. Lo que pase de ahí se cobra aparte.
+// Los de servicio externo (IA, WhatsApp, FEL) siempre van aparte. El regalo del rubro no ocupa espacio.
+const esBase = (id) => MODULOS.some((m) => m.id === id && m.cobro === 'incluido');
+const externo = (m) => !!m.usa_servicio_externo;
+const enCaja = (m) => m.cobro !== 'incluido' && !externo(m);
+const espacios = (plan = planActual()) => Number(plan.espacios ?? (plan.modulos_incluidos || []).length);
+const regalo = () => REGALOS[s.rubro] || null;
+// Lo sugerido: primero lo que usa su giro, luego lo que el plan ya ofrecía, hasta llenar sus espacios
+function sugeridos(plan = planActual()) {
+  const ids = MODULOS.filter(enCaja).map((m) => m.id), g = regalo();
+  const orden = [...(RUBROS[s.rubro]?.reco || []), ...(plan.modulos_incluidos || [])].filter((id, i, a) => a.indexOf(id) === i && id !== g && ids.includes(id));
+  return orden.slice(0, espacios(plan));
+}
+const enLaCaja = () => s.tocado ? MODULOS.filter((m) => enCaja(m) && m.id !== regalo() && s.mods[m.id]).map((m) => m.id) : sugeridos();
+const aparte = () => MODULOS.filter((m) => externo(m) && s.mods[m.id]).map((m) => m.id);
+// Igual que la base de datos: los más caros de lo elegido entran gratis
+function reparto(plan = planActual()) {
+  const elegidos = MODULOS.filter((m) => enLaCaja().includes(m.id)).sort((a, b) => Number(b.precio) - Number(a.precio) || (a.id < b.id ? -1 : 1));
+  const n = espacios(plan);
+  return { gratis: elegidos.slice(0, n).map((m) => m.id), cobrados: elegidos.slice(n), usados: Math.min(elegidos.length, n), n };
+}
+const incluido = (id) => esBase(id) || regalo() === id || reparto().gratis.includes(id);
+const seleccion = () => [...enLaCaja(), ...aparte(), ...(regalo() ? [regalo()] : [])];
+function tocarCaja(id) {
+  const mods = { ...s.mods };
+  if (!s.tocado) { MODULOS.filter(enCaja).forEach((m) => { delete mods[m.id]; }); sugeridos().forEach((x) => { mods[x] = true; }); }
+  mods[id] = !mods[id];
+  set({ mods, tocado: true });
+}
 
 // ---------- Estado ----------
 const inicial = {
   paso: 0, nombre: '', rubro: 'Panadería', logo: null, sinLogo: false,
   c: { boton: '#5A3825', menu: '#5A3825', fondo: '#F6F5F2', acento: '#E8B04B' }, fondoImg: 'liso',
   estilo: 'tarjetas', pos: 'arriba', efecto: 'suaves', sonidos: true, confeti: true, ef: { ...FX.normalizar({}), fondo: { tipo: 'aurora' } }, mudo: false, intro: false,
-  plan: 'cloud', mods: { recetas: true, caja: true }, correo: '', telefono: '', enviado: false, creado: null
+  plan: 'cloud', mods: {}, tocado: false, correo: '', telefono: '', enviado: false, creado: null
 };
 let s = { ...inicial, ...leer() };
 function leer() { try { return JSON.parse(localStorage.getItem(GUARDADO)) || {}; } catch { return {}; } }
@@ -108,7 +141,7 @@ const el = (tag, attrs = {}, hijos = []) => { const e = document.createElement(t
 const precioTxt = (m) => m.cobro === 'unico' ? `Q${Number(m.precio)} una vez` : `Q${Number(m.precio)}/mes`;
 function totales() {
   const plan = planActual();
-  const elegidos = MODULOS.filter((m) => !incluido(m.id) && s.mods[m.id]);
+  const elegidos = [...reparto(plan).cobrados, ...MODULOS.filter((m) => aparte().includes(m.id))];
   const unicos = elegidos.filter((m) => m.cobro === 'unico').reduce((t, m) => t + Number(m.precio), 0);
   const mensual = Number(plan.precio_mensual) + elegidos.filter((m) => m.cobro === 'mensual').reduce((t, m) => t + Number(m.precio), 0);
   return { plan, elegidos, unicos, hoy: Number(plan.precio_creacion) + unicos, mensual };
@@ -253,19 +286,37 @@ function resumenEf() {
 function pintarPaso5() {
   $('planes').replaceChildren(...PLANES.map((p) => el('button', { type: 'button', class: 'plan', 'aria-pressed': String(s.plan === p.id), on: () => set({ plan: p.id }) }, [
     el('strong', { text: p.nombre }), el('span', { text: `${q(p.precio_mensual)} al mes` }),
-    el('span', { class: 'plan-mods', text: `${MODULOS.filter((m) => delPlan(m.id, p)).length + (regalo(p) ? 1 : 0)} módulos incluidos` }),
+    el('span', { class: 'plan-mods', text: `${espacios(p)} módulos a tu gusto, más los 5 básicos` }),
     el('span', { text: `Hasta ${p.max_usuarios} usuarios. ${plataformas(p.plataformas)}.` })
   ])));
   const g = regalo();
   $('incluidos').replaceChildren(
-    ...(g ? [el('span', { class: 'chip-regalo', text: `${MODULOS.find((m) => m.id === g)?.nombre || g} va de regalo por ser ${s.rubro.toLowerCase()}.` })] : []),
-    ...MODULOS.filter((m) => delPlan(m.id)).map((m) => el('span', { text: '✓ ' + m.nombre })));
-  const reco = RUBROS[s.rubro]?.reco || [];
-  const extras = MODULOS.filter((m) => !incluido(m.id)).sort((a, b) => (reco.includes(b.id) ? 1 : 0) - (reco.includes(a.id) ? 1 : 0));
-  $('extras').replaceChildren(...extras.map((m) => el('button', { type: 'button', class: 'modulo', 'aria-pressed': String(!!s.mods[m.id]), on: () => set({ mods: { ...s.mods, [m.id]: !s.mods[m.id] } }) }, [
+    ...MODULOS.filter((m) => esBase(m.id)).map((m) => el('span', { text: '✓ ' + m.nombre })),
+    ...(g ? [el('span', { class: 'chip-regalo', text: `${MODULOS.find((m) => m.id === g)?.nombre || g} va de regalo por ser ${s.rubro.toLowerCase()}.` })] : []));
+  const r = reparto(), caja = enLaCaja(), reco = RUBROS[s.rubro]?.reco || [];
+  const libres = r.n - r.usados;
+  $('caja-cuenta').replaceChildren(
+    el('div', { class: 'caja-barra', style: `--lleno:${r.n ? Math.min(1, caja.length / r.n) : 0}` }, [el('i')]),
+    el('p', { class: 'caja-texto' }, r.cobrados.length
+      ? `Llenaste tus ${r.n} espacios y agregaste ${r.cobrados.length} más: ${r.cobrados.length === 1 ? 'ese se cobra' : 'esos se cobran'} aparte.`
+      : `Usas ${r.usados} de ${r.n} espacios.` + (libres ? ` Te ${libres === 1 ? 'queda 1 libre' : 'quedan ' + libres + ' libres'}.` : ' Tu caja está llena.')));
+  const lista = MODULOS.filter((m) => enCaja(m) && m.id !== g).sort((a, b) => {
+    const ra = reco.indexOf(a.id), rb = reco.indexOf(b.id);
+    return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb) || a.nombre.localeCompare(b.nombre);
+  });
+  $('extras').replaceChildren(...lista.map((m) => {
+    const dentro = caja.includes(m.id), gratis = r.gratis.includes(m.id);
+    const etiqueta = dentro ? (gratis ? 'Incluido' : '+' + precioTxt(m)) : (libres > 0 ? 'Entra gratis' : '+' + precioTxt(m));
+    return el('button', { type: 'button', class: 'modulo' + (dentro && !gratis ? ' cobrado' : ''), 'aria-pressed': String(dentro), on: () => tocarCaja(m.id) }, [
+      el('span', { class: 'marcar', text: '✓' }),
+      el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
+      el('span', { class: 'precio' }, [etiqueta, reco.slice(0, 6).includes(m.id) ? el('span', { class: 'reco', text: 'Para ' + s.rubro.toLowerCase() }) : null])
+    ]);
+  }));
+  $('aparte').replaceChildren(...MODULOS.filter(externo).map((m) => el('button', { type: 'button', class: 'modulo', 'aria-pressed': String(!!s.mods[m.id]), on: () => set({ mods: { ...s.mods, [m.id]: !s.mods[m.id] } }) }, [
     el('span', { class: 'marcar', text: '✓' }),
     el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
-    el('span', { class: 'precio' }, [precioTxt(m), reco.includes(m.id) ? el('span', { class: 'reco', text: 'Recomendado' }) : null])
+    el('span', { class: 'precio' }, ['+' + precioTxt(m)])
   ])));
 }
 function filas(caja, pares) { caja.replaceChildren(...pares.map((p) => p === '—' ? el('hr') : el('div', { class: p[2] || '' }, [el('span', { text: p[0] }), el('strong', { text: p[1] })]))); }
@@ -277,8 +328,9 @@ function pintarPaso6() {
     ['Negocio', `${s.nombre || 'Mi negocio'} (${s.rubro.toLowerCase()})`], ['Logo', s.logo ? 'Subido' : 'Iniciales ' + iniciales()],
     ['Menú', nombres[s.estilo] + (s.estilo === 'clasico' ? ', ' + { lado: 'a un lado', arriba: 'arriba', abajo: 'abajo' }[s.pos] : '')],
     ['Efectos', resumenEf()], ['Plan', `${t.plan.nombre}, ${MODULOS.filter((m) => incluido(m.id)).length} módulos incluidos`],
+    ['Tu caja', MODULOS.filter((m) => reparto().gratis.includes(m.id)).map((m) => m.nombre).join(', ') || 'Solo lo básico'],
     ...(regalo() ? [['De regalo', MODULOS.find((m) => m.id === regalo())?.nombre || regalo()]] : []),
-    ['Módulos extra', t.elegidos.length ? t.elegidos.map((m) => m.nombre).join(', ') : 'Ninguno']
+    ['Extras que se cobran', t.elegidos.length ? t.elegidos.map((m) => m.nombre).join(', ') : 'Ninguno']
   ]);
   filas($('totales'), [['Creación de tu app', q(t.plan.precio_creacion)], ...(t.unicos ? [['Módulos de pago único', q(t.unicos)]] : []), '—', ['Hoy pagas', q(t.hoy), 'hoy'], ['Desde el próximo mes', q(t.mensual) + ' al mes']]);
   if (document.activeElement !== $('correo')) $('correo').value = s.correo;
@@ -352,7 +404,7 @@ async function siguiente() {
   const sig = $('siguiente'); sig.disabled = true; sig.textContent = 'Enviando…';
   // El diseño se guarda también en el servidor: así se crea aunque el enlace se abra en otro navegador o teléfono
   const borrador = { nombre: s.nombre, rubro: s.rubro, logo: s.logo, sinLogo: s.sinLogo, c: s.c, fondoImg: s.fondoImg, estilo: s.estilo, pos: s.pos,
-    efecto: s.efecto, sonidos: s.sonidos, confeti: s.confeti, ef: efx(), plan: s.plan, mods: s.mods, telefono: s.telefono, correo, ref: new URLSearchParams(location.search).get('ref') };
+    efecto: s.efecto, sonidos: s.sonidos, confeti: s.confeti, ef: efx(), plan: s.plan, mods: s.mods, tocado: s.tocado, telefono: s.telefono, correo, ref: new URLSearchParams(location.search).get('ref') };
   await sb.rpc('guardar_borrador', { p_correo: correo, p_borrador: borrador }).then(() => {}, () => {});
   const { error: e } = await sb.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
   sig.disabled = false;
@@ -393,7 +445,7 @@ async function crearSiHaySesion() {
   const tema = { primario: s.c.boton, boton: s.c.boton, menu: s.c.menu, fondo: s.c.fondo, acento: s.c.acento, imagen_fondo: s.fondoImg, ...(s.logo ? { logo: s.logo } : {}) };
   const ajustes = { efectos: efx() };
   const disposicion = s.estilo === 'clasico' ? { menu: s.pos } : {};
-  const mods = Object.keys(s.mods).filter((k) => s.mods[k]);
+  const mods = seleccion();
   const { data, error: e } = await sb.rpc('registrar_mi_negocio', {
     p_nombre: s.nombre.trim(), p_plantilla: RUBROS[s.rubro]?.plantilla || 'retail', p_plan: s.plan, p_estilo: s.estilo,
     p_disposicion: disposicion, p_tema: tema, p_ajustes: ajustes, p_modulos: mods,
@@ -474,8 +526,8 @@ if (s.creado?.slug) {
   });
 }
 Promise.all([
-  sb.from('modulos').select('id,nombre,cobro,precio').order('precio'),
-  sb.from('planes').select('id,nombre,precio_creacion,precio_mensual,max_usuarios,plataformas,modulos_incluidos').order('precio_mensual'),
+  sb.from('modulos').select('id,nombre,cobro,precio,usa_servicio_externo').order('precio'),
+  sb.from('planes').select('id,nombre,precio_creacion,precio_mensual,max_usuarios,plataformas,modulos_incluidos,espacios').order('precio_mensual'),
   sb.from('regalos_rubro').select('rubro,modulo_id')
 ]).then(([m, p, r]) => {
   if (m.data?.length) MODULOS = m.data;
