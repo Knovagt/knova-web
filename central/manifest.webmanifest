@@ -1,0 +1,18 @@
+{
+  "id": "/central/",
+  "name": "Central KNOVA",
+  "short_name": "Central",
+  "description": "Maneja a todos los clientes de KNOVA",
+  "lang": "es",
+  "start_url": "/central/",
+  "scope": "/central/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1F3A",
+  "theme_color": "#0B1F3A",
+  "icons": [
+    { "src": "https://knovagt.com/img/pwa/central-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "https://knovagt.com/img/pwa/central-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "https://knovagt.com/img/pwa/central-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
