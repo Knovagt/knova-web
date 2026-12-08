@@ -9,6 +9,12 @@ import * as FX from '../js/efectos.js';
 // Entrar con correo · estados de pago · 3 estilos · Inicio, Vender, Productos, Ventas, Clientes, Ajustes
 
 const sb = window.__sbFalso || createClient(SUPABASE_URL, SUPABASE_KEY);
+// Lo que viene vacío (null, undefined o false) no se pinta: evita que en pantalla aparezca la palabra "null"
+// cuando un botón se oculta por permisos o por estar en solo lectura.
+for (const m of ['append', 'prepend', 'replaceChildren']) {
+  const original = Element.prototype[m];
+  if (!original.__knova) { Element.prototype[m] = function (...hijos) { return original.apply(this, hijos.filter((h) => h != null && h !== false)); }; Element.prototype[m].__knova = true; }
+}
 const raiz = document.getElementById('raiz');
 const q = (n) => 'Q' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const hoyISO = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
@@ -150,15 +156,15 @@ async function arrancarYa() {
     const [{ data: neg, error }, { data: mods }, { data: mem }] = await Promise.all([
       sb.from('negocios').select('id,slug,nombre,estado,estilo,disposicion,tema,textos,ajustes,plan_id,correo_dueno,telefono').eq('id', perfil.negocio_activo).maybeSingle(),
       sb.from('negocio_modulos').select('modulo_id'),
-      sb.from('miembros').select('rol').eq('usuario_id', uid).eq('negocio_id', perfil.negocio_activo).maybeSingle()
+      sb.from('miembros').select('rol,permisos').eq('usuario_id', uid).eq('negocio_id', perfil.negocio_activo).maybeSingle()
     ]);
     if (error) throw error;
     if (!neg) return pantallaSinNegocio();
-    E.negocio = neg; E.modulos = (mods || []).map((m) => m.modulo_id); E.rol = mem?.rol || 'empleado';
-    guardarLocal('ultimo:' + uid, { negocio: neg, modulos: E.modulos, rol: E.rol });
+    E.negocio = neg; E.modulos = (mods || []).map((m) => m.modulo_id); E.rol = mem?.rol || 'empleado'; E.permisos = mem?.permisos || {};
+    guardarLocal('ultimo:' + uid, { negocio: neg, modulos: E.modulos, rol: E.rol, permisos: E.permisos });
   } catch (e) {
     if (!esRed(e) || !ultimo) throw e;
-    E.negocio = ultimo.negocio; E.modulos = ultimo.modulos; E.rol = ultimo.rol;   // sin internet: lo último que vimos
+    E.negocio = ultimo.negocio; E.modulos = ultimo.modulos; E.rol = ultimo.rol; E.permisos = ultimo.permisos || {};   // sin internet: lo último que vimos
   }
   const neg = E.negocio;
   aplicarTema(neg);
@@ -174,7 +180,11 @@ async function arrancarYa() {
 async function pantallaEntrar() {
   const slug = new URLSearchParams(location.search).get('n');
   let marca = null;
-  if (slug) { const { data } = await sb.rpc('marca_publica', { p_slug: slug }); marca = data?.[0] || null; }
+  if (slug) {
+    const { data, error } = await sb.rpc('marca_publica', { p_slug: slug });
+    marca = data?.[0] || null;
+    if (!error && !marca) return pantallaNoExiste(slug);   // enlace mal escrito o app borrada
+  }
   if (marca) aplicarTema(marca);
   if (marca?.estado === 'pendiente_pago' && !pantallaEntrar.dueno) return pantallaConstruccion(marca, slug);
   const correo = el('input', { type: 'email', id: 'correo', autocomplete: 'email', inputmode: 'email', placeholder: 'tu@correo.com', required: true });
@@ -196,6 +206,16 @@ async function pantallaEntrar() {
     el('a', { href: 'arma/', style: 'color:inherit;opacity:.8;font-size:14px', text: '¿Todavía no tienes app? Ármala aquí' })
   ]);
   raiz.replaceChildren(el('main', { class: 'sola' }, form));
+  window.KnovaOrbe?.montarTodos(document);
+}
+function pantallaNoExiste(slug) {
+  raiz.replaceChildren(el('main', { class: 'sola' }, el('div', { class: 'sola-caja' }, [
+    el('canvas', { 'data-orbe': 'breathing', 'data-tinta': '#C9A227', 'data-fondo': '#0B1F3A', style: 'width:88px;height:88px', 'aria-hidden': 'true' }),
+    el('h1', { text: 'No encontramos esta app' }),
+    el('p', { text: `No hay ninguna app con el nombre "${slug}". Revisa que el enlace esté bien escrito o pídele el enlace correcto a quien te lo mandó.` }),
+    el('a', { class: 'btn acento ancho', href: location.pathname, text: 'Entrar con mi correo' }),
+    el('a', { class: 'btn sec ancho', style: 'color:inherit;border-color:rgba(255,255,255,.3)', href: 'arma/', text: 'Armar mi app' })
+  ])));
   window.KnovaOrbe?.montarTodos(document);
 }
 function pantallaSinNegocio() {
@@ -261,7 +281,16 @@ const PANTALLAS = {
   ajustes:   { nombre: 'Ajustes',   icono: 'ajustes',   desc: 'Tu negocio y tu cuenta', pintar: pAjustes },
   mas:       { nombre: 'Más',       icono: 'cuadricula',       desc: 'Todas tus herramientas', pintar: pMas }
 };
-const visibles = () => Object.keys(PANTALLAS).filter((k) => k !== 'mas' && (!PANTALLAS[k].modulo || E.modulos.includes(PANTALLAS[k].modulo)));
+// Lo mismo que revisa el servidor (función puede): cada rol solo ve las pantallas que puede usar
+const BASE_EMPLEADO = ['ventas', 'clientes', 'caja', 'asistencia', 'citas', 'garantias', 'inventario'];
+function puedeVer(mod) {
+  if (!mod || E.rol === 'dueno') return true;
+  if (E.rol === 'encargado') return mod !== 'usuarios';
+  const p = E.permisos?.[mod];
+  if (p != null) return Array.isArray(p) ? p.includes('leer') || p.includes('escribir') : typeof p === 'object' ? !!(p.leer || p.escribir) : !!p;
+  return BASE_EMPLEADO.includes(mod);
+}
+const visibles = () => Object.keys(PANTALLAS).filter((k) => k !== 'mas' && (!PANTALLAS[k].modulo || E.modulos.includes(PANTALLAS[k].modulo)) && puedeVer(PANTALLAS[k].modulo));
 const extras = () => visibles().filter((k) => PANTALLAS[k].extra);
 // Menú: lo de todos los días; el resto vive en "Más"
 const enMenu = () => { const base = visibles().filter((k) => !PANTALLAS[k].extra); return extras().length ? [...base.filter((k) => k !== 'ajustes'), 'mas'] : base; };
@@ -932,15 +961,21 @@ const TIENDA = { cache: null };
 async function tiendaModulos() {
   const lista = el('div', { class: 'lista' }, [el('div', { class: 'vacio', text: 'Cargando módulos…' })]);
   const cerrar = hoja('Agregar módulos', [el('p', { class: 'ayuda', text: 'Elige lo que quieres sumar a tu app. Te decimos cómo pagar y se activa en cuanto lo confirmemos.' }), lista]);
-  const [m, sol] = await Promise.all([sb.from('modulos').select('id,nombre,cobro,precio').order('precio'), sb.from('solicitudes').select('referencia,estado').eq('tipo', 'modulo').in('estado', ['nueva', 'en_proceso'])]);
+  const [m, sol] = await Promise.all([sb.from('modulos').select('id,nombre,cobro,precio,usa_servicio_externo').order('precio'), sb.from('solicitudes').select('referencia,estado').eq('tipo', 'modulo').in('estado', ['nueva', 'en_proceso'])]);
   if (m.error) { lista.replaceChildren(el('p', { class: 'error', text: mensajeError(m.error) })); return; }
   TIENDA.cache = m.data;
   const pedidos = new Set((sol.data || []).map((x) => x.referencia));
   const faltan = m.data.filter((x) => !E.modulos.includes(x.id) && x.cobro !== 'incluido');
   if (!faltan.length) { lista.replaceChildren(el('div', { class: 'vacio', text: '¡Ya tienes todos los módulos!' })); return; }
+  // ¿Le quedan espacios libres en su caja? Entonces lo que va en la caja entra gratis
+  const enCaja = (x) => !x.usa_servicio_externo;
+  const muestra = faltan.find(enCaja);
+  let libre = false;
+  if (muestra) { const { data } = await sb.rpc('modulo_incluido', { p_negocio: E.negocio.id, p_modulo: muestra.id }); libre = data === true; }
   lista.replaceChildren(...faltan.map((x) => {
     const k = Object.keys(PANTALLAS).find((y) => PANTALLAS[y].modulo === x.id);
-    const precio = x.cobro === 'mensual' ? `${q(x.precio)} al mes` : `${q(x.precio)} una vez`;
+    const precio = libre && enCaja(x) ? 'Gratis: entra en un espacio libre de tu caja'
+      : x.cobro === 'mensual' ? `${q(x.precio)} al mes` : `${q(x.precio)} una vez`;
     const pedido = pedidos.has(x.id);
     return el('div', { class: 'renglon modulo-tienda' }, [
       icono(k ? PANTALLAS[k].icono : 'mas', 24),
@@ -956,9 +991,13 @@ function pedirModulo(m, precio) {
     const { error } = await sb.rpc('solicitar', { p_tipo: 'modulo', p_referencia: m.id, p_detalle: `Quiere ${m.nombre} (${precio})` });
     b.disabled = false;
     if (error) { err.textContent = mensajeError(error); err.hidden = false; return; }
-    cerrar(); hojaPagoModulo(m, precio);
+    cerrar();
+    if (gratis) hoja('¡Pedido!', [el('p', { text: `Listo. Activamos ${m.nombre} sin costo en tu caja y te avisamos cuando esté.` })]);
+    else hojaPagoModulo(m, precio);
   });
-  const cerrar = hoja(m.nombre, [el('p', { class: 'total-grande', text: precio }), el('p', { class: 'ayuda', text: 'Al pedirlo te mostramos cómo pagar. Lo activamos en cuanto confirmemos tu pago y te avisamos.' }), err, b]);
+  const gratis = precio.startsWith('Gratis');
+  const cerrar = hoja(m.nombre, [el('p', { class: 'total-grande', text: gratis ? 'Gratis' : precio }),
+    el('p', { class: 'ayuda', text: gratis ? 'Entra en un espacio libre de tu caja, sin pagar nada. Lo activamos y te avisamos.' : 'Al pedirlo te mostramos cómo pagar. Lo activamos en cuanto confirmemos tu pago y te avisamos.' }), err, b]);
 }
 function hojaPagoModulo(m, precio) {
   const tr = PAGO.transferencia || {};
@@ -1024,7 +1063,7 @@ function seccionMarca() {
     guardar.disabled = false;
     if (error) return aviso(mensajeError(error));
     E.negocio.tema = structuredClone(t);
-    guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol });
+    guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol, permisos: E.permisos });
     aviso('Listo, tu app ya tiene tu logo y tu fondo'); pintarApp();
   } });
   pintarColores(); pintarTipos(); vivo();
@@ -1054,7 +1093,7 @@ function seccionEfectos() {
     guardar.disabled = false;
     if (error) return aviso(mensajeError(error));
     E.negocio.ajustes = ajustes; aviso('Efectos guardados');
-    guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol });   // que sin internet también abra con estos efectos
+    guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol, permisos: E.permisos });   // que sin internet también abra con estos efectos
   });
   return el('section', { class: 'panel efectos' }, [
     el('h2', { text: 'Efectos' }),
