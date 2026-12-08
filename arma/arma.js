@@ -450,13 +450,13 @@ async function crearSiHaySesion() {
   ['resumen', 'correo', 'lista'].forEach((f) => { $('fase-' + f).hidden = true; }); $('fase-creando').hidden = false;
   $('siguiente').disabled = true;
   const tema = { primario: s.c.boton, boton: s.c.boton, menu: s.c.menu, fondo: s.c.fondo, acento: s.c.acento, imagen_fondo: s.fondoImg, ...(s.logo ? { logo: s.logo } : {}) };
-  const ajustes = { efectos: efx() };
+  const ajustes = { efectos: efx(), ...(s.rubro === 'Otro' ? { rubro_otro: (s.rubroOtro || '').trim() } : {}) };   // el giro que escribió (no está en la lista)
   const disposicion = s.estilo === 'clasico' ? { menu: s.pos } : {};
   const mods = seleccion();
   const { data, error: e } = await sb.rpc('registrar_mi_negocio', {
     p_nombre: s.nombre.trim(), p_plantilla: RUBROS[s.rubro]?.plantilla || 'retail', p_plan: s.plan, p_estilo: s.estilo,
     p_disposicion: disposicion, p_tema: tema, p_ajustes: ajustes, p_modulos: mods,
-    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref'), p_rubro: s.rubro === 'Otro' ? 'Otro: ' + (s.rubroOtro || '').trim() : s.rubro
+    p_telefono: (s.telefono || '').trim() || null, p_codigo_referido: s.ref || new URLSearchParams(location.search).get('ref'), p_rubro: s.rubro === 'Otro' ? null : s.rubro
   });
   creando = false; $('siguiente').disabled = false;
   if (e) {
