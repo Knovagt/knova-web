@@ -1,5 +1,11 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from '../js/config.js';
+// Lo que viene vacío (null, undefined o false) no se pinta: evita que en pantalla aparezca la palabra "null"
+// cuando un botón se oculta por permisos o por estar en solo lectura.
+for (const m of ['append', 'prepend', 'replaceChildren']) {
+  const original = Element.prototype[m];
+  if (!original.__knova) { Element.prototype[m] = function (...hijos) { return original.apply(this, hijos.filter((h) => h != null && h !== false)); }; Element.prototype[m].__knova = true; }
+}
 
 // KNOVA · Central: clientes, pagos, módulos y solicitudes (solo personal de KNOVA)
 
@@ -58,7 +64,7 @@ async function arrancarYa() {
 }
 async function cargar() {
   const [neg, vista, pl, mods, sol] = await Promise.all([
-    sb.from('negocios').select('id,slug,nombre,estado,plan_id,plantilla_id,estilo,correo_dueno,telefono,proximo_cobro,gracia_hasta,bloqueo_motivo,es_demo,creado_en,cancelado_en').order('creado_en', { ascending: false }).limit(1000),
+    sb.from('negocios').select('id,slug,nombre,estado,plan_id,plantilla_id,estilo,rubro,ajustes,correo_dueno,telefono,proximo_cobro,gracia_hasta,bloqueo_motivo,es_demo,creado_en,cancelado_en').order('creado_en', { ascending: false }).limit(1000),
     sb.from('v_central_clientes').select('id,mensualidad,solicitudes_nuevas').limit(1000),
     sb.from('planes').select('id,nombre,precio_creacion,precio_mensual'),
     sb.from('modulos').select('id,nombre,cobro,precio').order('nombre'),
@@ -146,7 +152,7 @@ function pintar() {
   raiz.replaceChildren(el('div', { class: 'app' }, [
     el('header', { class: 'cabeza' }, [
       el('canvas', { 'data-orbe': 'breathing', 'data-tinta': '#C9A227', 'data-fondo': '#0B1F3A', style: 'width:36px;height:36px', 'aria-hidden': 'true' }),
-      el('div', { class: 'titulo' }, [el('strong', { text: 'Central KNOVA' }), el('small', { text: `${S.sesion.user.email} · ${S.rol}` })]),
+      el('div', { class: 'titulo' }, [el('strong', { text: 'Central KNOVA' }), el('small', { text: `${S.sesion.user.email}${S.rol ? ' · ' + S.rol : ''}` })]),
       el('button', { class: 'icono-btn', 'aria-label': 'Actualizar', title: 'Actualizar', on: async () => { await cargar(); pintar(); aviso('Actualizado'); }, text: '↻' }),
       el('button', { class: 'icono-btn', 'aria-label': 'Cambiar contraseña', title: 'Cambiar contraseña', on: () => pantallaContrasena(true), text: '🔑' }),
       el('button', { class: 'icono-btn', 'aria-label': 'Salir', title: 'Salir', on: async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); location.reload(); }, text: '⎋' })
@@ -178,7 +184,7 @@ function vClientes(c) {
     const t = S.busca.trim().toLowerCase();
     const ns = S.negocios.filter((n) => (S.filtro === 'todos' || n.estado === S.filtro) && (!t || [n.nombre, n.slug, n.correo_dueno, n.telefono].some((x) => String(x || '').toLowerCase().includes(t))));
     lista.replaceChildren(...ns.map((n) => el('button', { class: 'renglon', on: () => hojaNegocio(n) }, [
-      el('div', { class: 'info' }, [el('strong', { text: n.nombre + (n.es_demo ? ' · demo' : '') }), el('span', { text: `${n.slug} · ${n.correo_dueno} · ${S.planes[n.plan_id]?.nombre || n.plan_id} · próximo cobro ${fecha(n.proximo_cobro)}` })]),
+      el('div', { class: 'info' }, [el('strong', { text: n.nombre + (n.es_demo ? ' · demo' : '') }), el('span', { text: `${n.slug} · ${n.correo_dueno || 'sin correo'} · ${S.planes[n.plan_id]?.nombre || n.plan_id} · próximo cobro ${fecha(n.proximo_cobro)}` })]),
       el('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px' }, [chip(n.estado), el('span', { class: 'num', text: q(S.mensual[n.id]?.mensualidad) + '/mes' })])])));
     if (!ns.length) lista.append(el('div', { class: 'vacio', text: S.negocios.length ? 'Nadie coincide con ese filtro.' : 'Todavía no hay clientes. Mándales app.knovagt.com/arma' }));
   };
@@ -204,9 +210,10 @@ async function hojaNegocio(n) {
     el('div', { style: 'display:flex;gap:8px;align-items:center' }, [chip(n.estado), n.bloqueo_motivo ? el('span', { class: 'ayuda', text: 'Motivo: ' + n.bloqueo_motivo }) : null]),
     el('div', { class: 'datos' }, [
       el('span', { text: 'Dirección' }), el('strong', { text: `app.knovagt.com/?n=${n.slug}` }),
-      el('span', { text: 'Correo' }), el('strong', { text: n.correo_dueno }),
+      el('span', { text: 'Correo' }), el('strong', { text: n.correo_dueno || '—' }),
       el('span', { text: 'WhatsApp' }), el('strong', { text: n.telefono || '—' }),
       el('span', { text: 'Plan' }), el('strong', { text: `${S.planes[n.plan_id]?.nombre || n.plan_id} · ${q(S.mensual[n.id]?.mensualidad)}/mes` }),
+      el('span', { text: 'Giro' }), el('strong', { text: n.rubro || (n.ajustes?.rubro_otro ? 'Otro: ' + n.ajustes.rubro_otro : '—') }),
       el('span', { text: 'Estilo' }), el('strong', { text: `${n.estilo} · plantilla ${n.plantilla_id}` }),
       el('span', { text: 'Próximo cobro' }), el('strong', { text: fecha(n.proximo_cobro) }),
       n.gracia_hasta ? el('span', { text: 'Gracia hasta' }) : null, n.gracia_hasta ? el('strong', { text: fecha(n.gracia_hasta) }) : null,
