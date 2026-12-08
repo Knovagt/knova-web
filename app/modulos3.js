@@ -391,7 +391,8 @@ export function modulosNuevos(K) {
     b.addEventListener('click', async () => {
       if (!cli.value && nombre.value.trim().length < 2) return mostrar(e, { message: 'Elige el cliente o escribe su nombre.' });
       if (prod.value.trim().length < 2) return mostrar(e, { message: 'Escribe el producto.' });
-      const v = new Date(hoyLocal() + 'T12:00:00'); v.setMonth(v.getMonth() + Number(meses.value));
+      const v = new Date(hoyLocal() + 'T12:00:00'), d0 = v.getDate(); v.setDate(1); v.setMonth(v.getMonth() + Number(meses.value));
+      v.setDate(Math.min(d0, new Date(v.getFullYear(), v.getMonth() + 1, 0).getDate()));   // 31 ene + 1 mes = 28/29 feb, no 3 mar
       const { error } = await sb.from('garantias').insert({ cliente_id: cli.value || null, cliente_nombre: cli.value ? null : nombre.value.trim(), producto: prod.value.trim(),
         venta_folio: folio.value ? Number(folio.value) : null, vence: v.toLocaleDateString('en-CA'), nota: nota.value.trim() || null });
       if (error) return mostrar(e, error);
