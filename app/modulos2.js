@@ -448,7 +448,29 @@ export function modulosExtra(K) {
         el('button', { class: 'btn sec', text: 'Copiar enlace', on: async () => { try { await navigator.clipboard.writeText(enlace); aviso('Enlace copiado'); } catch { aviso(enlace); } } }),
         el('a', { class: 'btn sec', href: enlace, target: '_blank', rel: 'noopener', text: 'Verlo' })]),
       el('a', { class: 'btn acento ancho', href: `https://wa.me/?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener', text: 'Compartir por WhatsApp' }),
-      E.negocio.telefono ? null : el('p', { class: 'ayuda', text: 'Para que te pidan por WhatsApp, pídenos que agreguemos tu número a tu app.' })
+    ]));
+
+    // Carrito del catálogo: a qué WhatsApp llegan los pedidos y cómo entrega el negocio
+    const aj = E.negocio.ajustes || {}, dueno = E.rol === 'dueno' && puedeEscribir();
+    const wa = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'tel', value: aj.whatsapp_pedidos || E.negocio.telefono || '', placeholder: 'Ej. 5555 1234', disabled: dueno ? null : '' });
+    const sw = (txt, on) => { const i = el('input', { type: 'checkbox', disabled: dueno ? null : '' }); i.checked = on; return [i, el('label', { class: 'campo-switch' }, [i, el('span', { text: txt })])]; };
+    const [dom, domL] = sw('Hago envíos a domicilio', aj.catalogo_domicilio !== false);
+    const [rec, recL] = sw('Pueden recoger en mi negocio', aj.catalogo_recoger !== false);
+    const notaC = el('input', { value: aj.catalogo_nota || '', maxlength: '200', placeholder: 'Ej. Envíos en la capital Q25, pago contra entrega', disabled: dueno ? null : '' });
+    const errW = err();
+    c.append(el('section', { class: 'panel' }, [
+      el('h2', { text: 'Pedidos por WhatsApp' }),
+      el('p', { class: 'ayuda', text: 'Tus clientes arman un carrito en el catálogo y el pedido te llega a este WhatsApp con su nombre, lo que pidió, el total y cómo lo quiere recibir.' }),
+      campo('WhatsApp que recibe los pedidos', wa), domL, recL, campo('Aviso para tus clientes (opcional)', notaC), errW,
+      dueno ? el('button', { class: 'btn ancho', text: 'Guardar', on: async (ev) => {
+        const tel = wa.value.replace(/[^\d+]/g, '');
+        if (tel && tel.replace(/\D/g, '').length < 8) { errW.textContent = 'Escribe el número completo (8 dígitos, o con código de país).'; errW.hidden = false; return; }
+        if (!dom.checked && !rec.checked) { errW.textContent = 'Deja al menos una forma de entrega.'; errW.hidden = false; return; }
+        ev.currentTarget.disabled = true;
+        const e = await guardarAjustes({ whatsapp_pedidos: tel || null, catalogo_domicilio: dom.checked, catalogo_recoger: rec.checked, catalogo_nota: notaC.value.trim() || null });
+        ev.currentTarget.disabled = false;
+        if (e) mostrar(errW, e); else { errW.hidden = true; aviso(tel ? 'Listo. Los pedidos te llegarán a ese WhatsApp.' : 'Guardado. Sin número, el catálogo no recibe pedidos.'); }
+      } }) : el('p', { class: 'ayuda', text: 'Solo el dueño puede cambiar estos datos.' })
     ]));
 
     // Lo que ve el cliente: el vendedor agrega, pone foto y decide qué se muestra
