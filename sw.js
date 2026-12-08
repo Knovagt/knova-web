@@ -1,6 +1,6 @@
 // KNOVA · trabajador de fondo: guarda la app en el teléfono para que abra y venda sin internet.
 // Los datos (Supabase) nunca se guardan aquí: la app los maneja con su propia cola.
-const VERSION = 'knova-2026-12-08a';
+const VERSION = 'knova-2026-12-08b';
 const BASE = [
   './', './index.html', './app/app.css', './app/app.js', './app/modulos1.js', './app/modulos2.js', './app/modulos3.js', './js/config.js', './js/orbe.js', './js/efectos.js', './js/arranque.js',
   './manifest.webmanifest', './icono.svg',
@@ -10,7 +10,8 @@ const BASE = [
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION);
-    await Promise.all(BASE.map((u) => c.add(u).catch(() => null)));
+    // cache 'reload': pedirlos frescos al servidor y no a la caché del navegador (si no, la versión nueva guarda archivos viejos)
+    await Promise.all(BASE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null)));
     self.skipWaiting();
   })());
 });
