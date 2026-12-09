@@ -525,51 +525,90 @@ export function modulosExtra(K) {
     cargarProductos().then(pintar).catch((e) => rejilla.replaceChildren(el('p', { class: 'error', text: mensajeError(e) })));
   }
 
-  // ===================== Asistente (versión básica, sin IA todavía) =====================
+  // ===================== Asistente con IA (v5.0) =====================
+  // Pregunta a la función "asistente" (Supabase). Cuenta consultas del mes: 1,500 incluidas,
+  // el exceso se cobra a Q5 por cada 100 en la siguiente mensualidad; tope de seguridad.
   function pAsistente(c) {
-    const chat = el('div', { class: 'chat' });
-    const inp = el('input', { placeholder: 'Ej. ¿Cuánto vendí hoy?', 'aria-label': 'Pregunta' });
-    const decir = (quien, t) => { chat.append(el('p', { class: 'msj ' + quien, text: t })); chat.scrollTop = chat.scrollHeight; };
-    const sugerencias = ['¿Cuánto vendí hoy?', '¿Qué se está acabando?', '¿Qué es lo más vendido?', '¿Cuánto vendí esta semana?', '¿Cuántos clientes tengo?'];
-    async function responder(p) {
-      const t = p.toLowerCase();
-      try {
-        if (/vend.*(hoy)|hoy.*vend/.test(t) || /semana|mes/.test(t) && /vend/.test(t)) {
-          const dias = /mes/.test(t) ? 30 : /semana/.test(t) ? 7 : 1;
-          const d = new Date(); d.setDate(d.getDate() - (dias - 1));
-          const { data } = await sb.from('v_ventas_por_dia').select('ventas,total').gte('dia', d.toLocaleDateString('en-CA', { timeZone: 'America/Guatemala' }));
-          const tot = (data || []).reduce((s, r) => s + Number(r.total), 0), n = (data || []).reduce((s, r) => s + Number(r.ventas), 0);
-          return `${dias === 1 ? 'Hoy' : dias === 7 ? 'En los últimos 7 días' : 'En los últimos 30 días'} llevas ${q(tot)} en ${n} venta(s).`;
-        }
-        if (/acab|agot|poco|falta|bajo/.test(t)) {
-          await cargarProductos();
-          const b = E.productos.filter((x) => (E.stock[x.id] || 0) <= Number(x.stock_minimo || 0));
-          return b.length ? `Se están acabando: ${b.slice(0, 8).map((x) => `${x.nombre} (${fmtCant(E.stock[x.id])})`).join(', ')}.` : 'Nada se está acabando. Todo en orden.';
-        }
-        if (/m[aá]s vendid|top|mejor/.test(t)) {
-          const { data } = await sb.from('v_productos_top').select('descripcion,cantidad,total').order('total', { ascending: false }).limit(5);
-          return data?.length ? 'Lo más vendido: ' + data.map((r, i) => `${i + 1}. ${r.descripcion} (${q(r.total)})`).join(', ') + '.' : 'Aún no hay ventas para saberlo.';
-        }
-        if (/client/.test(t)) { await cargarClientes(); return `Tienes ${E.clientes.length} cliente(s) registrados.`; }
-        if (/cu[aá]nto (hay|tengo|queda)|existenc|stock/.test(t)) {
-          await cargarProductos();
-          const p = E.productos.find((x) => t.includes(x.nombre.toLowerCase().split(' ')[0]));
-          return p ? `De ${p.nombre} hay ${fmtCant(E.stock[p.id])}.` : 'Dime el nombre del producto. Ej. "¿Cuánto hay de harina?"';
-        }
-        if (/precio|cu[aá]nto cuesta|a c[oó]mo/.test(t)) {
-          await cargarProductos();
-          const p = E.productos.find((x) => t.includes(x.nombre.toLowerCase().split(' ')[0]));
-          return p ? `${p.nombre} cuesta ${q(p.precio)}.` : 'Dime el producto. Ej. "¿A cómo está el pan?"';
-        }
-      } catch (e) { return mensajeError(e); }
-      return 'Todavía no entiendo esa pregunta. Por ahora sé de ventas, lo que se acaba, lo más vendido, existencias, precios y clientes.';
+    const n = E.negocio, tinta = n.tema?.acento || '#C9A227', fondo = n.tema?.menu || n.tema?.boton || '#0B1F3A';
+    const orbe = el('canvas', { 'data-orbe': 'breathing', 'data-tinta': tinta, 'data-fondo': fondo, style: 'width:44px;height:44px;flex:none', 'aria-hidden': 'true' });
+    const ponerOrbe = (estado) => { orbe.dataset.orbe = estado; window.KnovaOrbe?.montarTodos?.(orbe.parentNode || c); };
+    const chat = el('div', { class: 'chat', 'aria-live': 'polite' });
+    const inp = el('input', { placeholder: 'Ej. ¿Cuánto vendí hoy?', 'aria-label': 'Pregunta', maxlength: '500' });
+    const fondoChk = el('input', { type: 'checkbox' });
+    const usoCaja = el('div', { class: 'ayuda' });
+    const historial = [];
+    let ocupado = false;
+    const decir = (quien, t) => { const p = el('p', { class: 'msj ' + quien, text: t }); chat.append(p); chat.scrollTop = chat.scrollHeight; return p; };
+    const fmt = (x) => Number(x || 0).toLocaleString('es-GT');
+
+    function pintarUso(u) {
+      if (!u) return usoCaja.replaceChildren();
+      const pct = Math.min(100, Math.round((u.usadas / u.incluidas) * 100));
+      const extra = Math.max(0, u.usadas - u.incluidas);
+      const cargo = Math.ceil(extra / (u.bloque || 100)) * (u.precio_bloque ?? 5);
+      const partes = [el('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, [
+          el('span', { text: `Este mes: ${fmt(u.usadas)} de ${fmt(u.incluidas)} consultas incluidas` }),
+          pct >= 80 ? el('span', { class: 'chip ' + (pct >= 100 ? 'mal' : 'alerta'), text: pct >= 100 ? 'Ya usaste lo incluido' : `${pct} %` }) : null]),
+        el('div', { style: 'height:6px;border-radius:99px;background:var(--borde);overflow:hidden' }, [el('i', { style: `display:block;height:100%;width:${pct}%;background:${pct >= 100 ? 'var(--mal)' : 'var(--boton)'}` })])];
+      if (extra > 0) partes.push(el('span', { text: `Extra: ${fmt(extra)} consultas = ${q(cargo)} en tu próxima mensualidad (Q${u.precio_bloque ?? 5} por cada ${u.bloque || 100}). Tope de seguridad: ${fmt(u.tope)}.` }));
+      if (E.rol === 'dueno' && u.tope_max) {
+        const sel = el('select', { 'aria-label': 'Tope de consultas del mes' }, [1500, 3000, 4500, 7500, 10000, 15000].filter((x) => x <= u.tope_max)
+          .map((x) => el('option', { value: String(x), text: `Tope: ${fmt(x)} consultas${x > u.incluidas ? ` (hasta ${q(Math.ceil((x - u.incluidas) / (u.bloque || 100)) * (u.precio_bloque ?? 5))} extra)` : ' (sin cobro extra)'}`, ...(x === u.tope ? { selected: '' } : {}) })));
+        sel.addEventListener('change', async () => { const { error } = await sb.rpc('ia_cambiar_tope', { p_tope: Number(sel.value) }); aviso(error ? mensajeError(error) : 'Tope guardado'); cargarUso(); });
+        partes.push(sel);
+      }
+      usoCaja.replaceChildren(...partes);
     }
-    const enviar = async (p) => { if (!p.trim()) return; decir('yo', p); inp.value = ''; decir('ella', '…'); const r = await responder(p); chat.lastChild.textContent = r; };
+    async function cargarUso() { try { const { data } = await sb.rpc('ia_estado'); pintarUso(data); } catch { /* sin conexión */ } }
+
+    async function preguntar(cuerpo) {
+      const { data, error } = await sb.functions.invoke('asistente', { body: cuerpo });
+      if (!error) return data;
+      let det = null; try { det = await error.context?.json?.(); } catch { /* sin cuerpo */ }
+      const e = new Error(det?.error || 'No pude conectar con el asistente. Revisa tu internet e intenta de nuevo.'); e.motivo = det?.motivo; e.uso = det?.uso; throw e;
+    }
+
+    async function enviar(texto, modo) {
+      if (ocupado) return;
+      if (!navigator.onLine) return aviso('El asistente necesita internet.');
+      const t = (texto || '').trim();
+      if (!modo && !t) return;
+      ocupado = true; ponerOrbe('working');
+      if (!modo) { decir('yo', t); historial.push({ rol: 'yo', texto: t }); inp.value = ''; }
+      const burbuja = decir('ella', modo === 'resumen' ? 'Preparando tu resumen de hoy…' : 'Pensando…');
+      try {
+        const r = await preguntar(modo === 'resumen' ? { modo: 'resumen' } : { mensajes: historial, a_fondo: fondoChk.checked });
+        burbuja.textContent = r.texto;
+        if (!modo) historial.push({ rol: 'ella', texto: r.texto });
+        if (modo === 'resumen') { try { localStorage.setItem(claveResumen, r.texto); } catch { /* sin almacenamiento */ } }
+        fondoChk.checked = false;
+      } catch (e) {
+        burbuja.textContent = e.message;
+        if (!modo) historial.pop();
+        if (e.motivo === 'tope' && E.rol === 'dueno') burbuja.textContent += ' Puedes subir tu tope aquí arriba.';
+      } finally { ocupado = false; ponerOrbe(navigator.onLine ? 'breathing' : 'connecting'); cargarUso(); }
+    }
+
+    const sugerencias = ['¿Cuánto vendí hoy?', '¿Qué se está acabando?', '¿Quién me debe?', '¿Cómo voy contra la semana pasada?', '¿Qué es lo más vendido?'];
+    const sinRed = el('div', { class: 'banda offline', hidden: navigator.onLine ? '' : null, text: 'Sin internet: el asistente necesita conexión. El resto de la app sigue funcionando.' });
+    const red = () => { sinRed.hidden = navigator.onLine; ponerOrbe(navigator.onLine ? 'breathing' : 'connecting'); };
+    window.addEventListener('online', red); window.addEventListener('offline', red);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') enviar(inp.value); });
-    c.append(el('p', { class: 'ayuda', text: 'Versión básica: responde con tus datos sin usar IA. Cuando activemos la IA podrá contestar cualquier pregunta.' }),
-      chat, el('div', { class: 'atajos' }, sugerencias.map((s) => el('button', { on: () => enviar(s), text: s }))),
+
+    c.append(
+      el('div', { style: 'display:flex;align-items:center;gap:12px;margin-bottom:6px' }, [orbe, el('div', {}, [el('strong', { text: `Asistente de ${n.nombre}` }), el('div', { class: 'ayuda', text: 'Pregúntale lo que quieras saber de tu negocio. Responde con tus datos reales.' })])]),
+      sinRed, usoCaja, chat,
+      el('div', { class: 'atajos' }, sugerencias.map((s) => el('button', { on: () => enviar(s), text: s }))),
+      el('label', { class: 'interruptor' }, [el('span', { text: 'Análisis a fondo (más detallado, cuenta como 5 consultas)' }), fondoChk]),
       el('div', { class: 'barra-acciones' }, [el('label', { class: 'caja-busca' }, [inp]), el('button', { class: 'btn', on: () => enviar(inp.value), text: 'Preguntar' })]));
-    decir('ella', `Hola, soy el asistente de ${E.negocio.nombre}. ¿Qué quieres saber?`);
+    red(); cargarUso();
+
+    // Resumen del día: una vez al día para dueño y encargado (cuenta como 1 consulta)
+    const claveResumen = `knova-ia-resumen-${n.id}-${hoyLocal()}`;
+    let guardado = null; try { guardado = localStorage.getItem(claveResumen); } catch { /* sin almacenamiento */ }
+    if (guardado) decir('ella', guardado);
+    else if (['dueno', 'encargado'].includes(E.rol) && navigator.onLine) enviar('', 'resumen');
+    else decir('ella', `Hola, soy el asistente de ${n.nombre}. ¿Qué quieres saber?`);
   }
 
   // ===================== Avisos por WhatsApp =====================
