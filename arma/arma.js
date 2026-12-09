@@ -93,6 +93,9 @@ const planActual = () => PLANES.find((p) => p.id === s.plan) || PLANES[0];
 // Los de servicio externo (IA, WhatsApp, FEL) siempre van aparte. El regalo del rubro no ocupa espacio.
 const esBase = (id) => MODULOS.some((m) => m.id === id && m.cobro === 'incluido');
 const externo = (m) => !!m.usa_servicio_externo;
+// Aún no se pueden pedir: se muestran como "Próximamente"
+const PROXIMAMENTE = ['whatsapp', 'fel'];
+const pronto = (id) => PROXIMAMENTE.includes(id);
 const enCaja = (m) => m.cobro !== 'incluido' && !externo(m);
 const espacios = (plan = planActual()) => Number(plan.espacios ?? (plan.modulos_incluidos || []).length);
 const regalo = () => REGALOS[s.rubro] || null;
@@ -103,7 +106,7 @@ function sugeridos(plan = planActual()) {
   return orden.slice(0, espacios(plan));
 }
 const enLaCaja = () => s.tocado ? MODULOS.filter((m) => enCaja(m) && m.id !== regalo() && s.mods[m.id]).map((m) => m.id) : sugeridos();
-const aparte = () => MODULOS.filter((m) => externo(m) && s.mods[m.id]).map((m) => m.id);
+const aparte = () => MODULOS.filter((m) => externo(m) && !pronto(m.id) && s.mods[m.id]).map((m) => m.id);
 // Igual que la base de datos: los más caros de lo elegido entran gratis
 function reparto(plan = planActual()) {
   const elegidos = MODULOS.filter((m) => enLaCaja().includes(m.id)).sort((a, b) => Number(b.precio) - Number(a.precio) || (a.id < b.id ? -1 : 1));
@@ -409,11 +412,16 @@ function pintarPaso5() {
       el('span', { class: 'precio' }, [etiqueta, reco.slice(0, 6).includes(m.id) ? el('span', { class: 'reco', text: 'Para ' + rubroTexto().toLowerCase() }) : null])
     ]);
   }));
-  $('aparte').replaceChildren(...MODULOS.filter(externo).map((m) => el('button', { type: 'button', class: 'modulo', 'aria-pressed': String(!!s.mods[m.id]), on: () => set({ mods: { ...s.mods, [m.id]: !s.mods[m.id] } }) }, [
-    el('span', { class: 'marcar', text: '✓' }),
-    el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
-    el('span', { class: 'precio' }, ['+' + precioTxt(m)])
-  ])));
+  $('aparte').replaceChildren(...MODULOS.filter(externo).sort((a, b) => pronto(a.id) - pronto(b.id)).map((m) => pronto(m.id)
+    ? el('div', { class: 'modulo pronto', 'aria-disabled': 'true' }, [
+      el('span', { class: 'marcar', text: '✓' }),
+      el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
+      el('span', { class: 'precio' }, [el('span', { class: 'reco', text: 'Próximamente' })])])
+    : el('button', { type: 'button', class: 'modulo', 'aria-pressed': String(!!s.mods[m.id]), on: () => set({ mods: { ...s.mods, [m.id]: !s.mods[m.id] } }) }, [
+      el('span', { class: 'marcar', text: '✓' }),
+      el('span', { class: 'info' }, [el('strong', { text: m.nombre }), el('span', { text: DETALLES[m.id] || '' })]),
+      el('span', { class: 'precio' }, ['+' + precioTxt(m)])
+    ])));
 }
 function filas(caja, pares) { caja.replaceChildren(...pares.map((p) => p === '—' ? el('hr') : el('div', { class: p[2] || '' }, [el('span', { text: p[0] }), el('strong', { text: p[1] })]))); }
 function pintarPaso6() {
