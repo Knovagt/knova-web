@@ -7,65 +7,68 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arma tu app · KNOVA</title>
 <meta name="description" content="Escoge tu logo, tus colores, tu menú y tus módulos. Tu app de inventario y ventas, lista en minutos.">
-<meta name="theme-color" content="#0B1F3A">
+<meta name="theme-color" content="#10243A">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="arma.css">
 </head>
 <body>
-<section class="intro" id="intro" hidden>
-  <div class="intro-marca">
-    <svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="#C9A227" stroke-width="1.4" aria-hidden="true"><path d="M2 15V1h5a4 4 0 0 1 0 8H2M7 9l5 6"/></svg>
+<a class="saltar" href="#configurador">Ir al configurador</a>
+
+<header class="sitio">
+  <a class="marca" href="https://knovagt.com/" aria-label="KNOVA, ir a la página principal">
+    <svg width="18" height="26" viewBox="0 0 100 148" fill="none" stroke="#D8B94A" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8 L20 140"/><path d="M20 8 L54 8 C74 8 85 21 85 41 C85 61 71 73 51 73 L35 73 L83 140"/></svg>
     <strong>KNOVA</strong>
+  </a>
+  <nav class="sitio-nav" aria-label="KNOVA">
+    <a href="https://knovagt.com/#planes">Planes</a>
+    <a href="https://wa.me/50242777774" target="_blank" rel="noopener">Contacto</a>
+  </nav>
+  <div class="sitio-der">
+    <button type="button" class="sonido" id="sonido" aria-pressed="true" aria-label="Sonidos del configurador" title="Sonidos del configurador"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="ondas" d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></button>
+    <a class="btn-cuenta" href="https://app.knovagt.com/"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Mi cuenta</a>
   </div>
-  <div class="intro-fono" aria-hidden="true">
-    <div class="fono-demo"><i class="d-cab"></i><i class="d-a"></i><i class="d-b"></i><i class="d-c"></i><i class="d-d"></i><i class="d-e"></i></div>
+</header>
+
+<!-- Portada: qué es y vista previa real de la app (cambia con lo que eliges) -->
+<section class="hero" id="intro">
+  <div class="hero-texto">
+    <h1>Tu negocio.<br><span>Tu sistema.</span></h1>
+    <p>Construye una aplicación empresarial con tu identidad, tus módulos y las herramientas que realmente necesitas.</p>
+    <div class="hero-acciones">
+      <button type="button" class="btn-oro" id="empezar">Comenzar a personalizar<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span class="hero-nota">Te toma unos minutos. No pagas nada para armarla.</span>
+    </div>
   </div>
-  <div class="intro-texto">
-    <h2>Arma la app de tu negocio</h2>
-    <p>Inventario, ventas y clientes con tu nombre, tu logo y tus colores. Te toma unos 3 minutos y la vas viendo mientras eliges.</p>
-    <ol class="intro-pasos">
-      <li>Tu negocio</li><li>Tu logo</li><li>Tus colores</li><li>El menú</li><li>Los efectos</li><li>Módulos y plan</li><li>Revisar y crear</li>
-    </ol>
-    <button type="button" class="btn-pri grande-cta" id="empezar">Empezar</button>
-    <p class="ayuda intro-nota">No pagas nada para armarla. Pagas cuando la quieras activar.</p>
+  <div class="hero-vista" aria-hidden="true">
+    <div class="pc" id="pc"></div>
   </div>
 </section>
 
-<div class="pagina">
-  <header class="cabeza">
-    <div class="marca">
-      <svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="#C9A227" stroke-width="1.4" aria-hidden="true"><path d="M2 15V1h5a4 4 0 0 1 0 8H2M7 9l5 6"/></svg>
-      <strong>KNOVA</strong>
-      <span id="contador-paso" class="paso-num">Paso 1 de 7</span>
-      <button type="button" class="sonido" id="sonido" aria-pressed="true" aria-label="Sonido"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="ondas" d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></button>
-    </div>
-    <div class="barra" id="barra" aria-hidden="true"></div>
-    <h1 id="titulo">Cuéntanos de tu negocio</h1>
-  </header>
+<div class="pagina" id="configurador">
+  <nav class="etapas" aria-label="Etapas">
+    <ol id="etapas"></ol>
+    <p class="etapa-movil" id="contador-paso">Paso 1 de 7</p>
+  </nav>
 
   <div class="cuerpo">
-    <aside class="vista" id="vista" aria-label="Vista previa de tu app">
-      <div class="escenario"><div class="telefono" id="telefono">
-        <div class="t-cabeza" id="t-cabeza"><span class="t-logo" id="t-logo"></span><span class="t-nombre" id="t-nombre">Mi negocio</span></div>
-        <div class="t-cuerpo" id="t-cuerpo"></div>
-        <div class="t-fx" aria-hidden="true"></div>
-      </div><div class="sombra-fono"></div></div>
-      <p class="vista-nota">Así se ve tu app</p>
-    </aside>
-
     <main class="pasos" id="pasos">
+      <header class="paso-cab">
+        <h2 id="titulo" tabindex="-1">Cuéntanos de tu negocio</h2>
+        <p id="subtitulo"></p>
+      </header>
+
       <!-- 1 · Negocio -->
       <section class="paso" data-paso="0">
         <label class="campo">Nombre de tu negocio
           <input id="nombre" autocomplete="organization" placeholder="Ej. Panadería Ana" maxlength="60">
         </label>
         <span class="etiqueta">¿A qué se dedica?</span>
-        <div class="rejilla dos" id="rubros"></div>
+        <div class="rejilla tres" id="rubros"></div>
         <label class="campo" id="campo-otro" hidden>Escribe a qué se dedica
           <input id="rubro-otro" placeholder="Ej. Veterinaria, librería, taller" maxlength="40">
         </label>
-        <p class="ayuda">Con esto te recomendamos los módulos que mejor le van a tu negocio.</p>
       </section>
 
       <!-- 2 · Logo -->
@@ -73,9 +76,9 @@
         <label class="subir" id="subir">
           <input type="file" id="archivo-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
           <span id="subir-vacio" class="subir-vacio">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5F6470" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
-            <strong>Sube tu logo</strong>
-            <span>PNG o JPG, de preferencia cuadrado</span>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8"/><path d="M12 12v8M9 15l3-3 3 3"/></svg>
+            <strong>Arrastra tu imagen aquí</strong>
+            <span>o <u>selecciona un archivo</u> · PNG o JPG, de preferencia cuadrado</span>
           </span>
           <span id="subir-lleno" class="subir-lleno" hidden>
             <img id="logo-img" alt="Tu logo">
@@ -123,7 +126,7 @@
         <div class="lista" id="aparte"></div>
       </section>
 
-      <!-- 7 · Activar -->
+      <!-- 7 · Plan: revisar y activar -->
       <section class="paso" data-paso="6" hidden>
         <div id="fase-resumen">
           <div class="caja" id="resumen"></div>
@@ -137,17 +140,17 @@
           <p class="ayuda">Te mandamos un enlace a tu correo para entrar. No necesitas contraseña.</p>
         </div>
         <div id="fase-correo" class="centro" hidden>
-          <canvas data-orbe="listening" data-tinta="#0B1F3A" data-fondo="#F6F5F2" style="width:96px;height:96px" aria-hidden="true"></canvas>
+          <span class="icono-estado" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
           <strong class="grande">Revisa tu correo</strong>
           <p class="ayuda" id="texto-correo"></p>
           <p class="ayuda">Abre el enlace en este mismo teléfono o computadora. Tu diseño queda guardado aquí.</p>
         </div>
         <div id="fase-creando" class="centro" hidden>
-          <canvas data-orbe="shaping" data-tinta="#0B1F3A" data-fondo="#F6F5F2" style="width:96px;height:96px" aria-hidden="true"></canvas>
+          <span class="cargando" aria-hidden="true"></span>
           <strong class="grande">Armando tu app…</strong>
         </div>
         <div id="fase-lista" class="centro" hidden>
-          <div class="check"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+          <div class="check"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
           <strong class="grande" id="lista-titulo"></strong>
           <span class="ayuda">Tu app vive en:</span>
           <span class="direccion" id="lista-direccion"></span>
@@ -159,10 +162,21 @@
       </section>
       <p class="error" id="error" role="alert" hidden></p>
     </main>
+
+    <aside class="vista" id="vista" aria-label="Vista previa de tu app">
+      <div class="escenario"><div class="telefono" id="telefono">
+        <div class="t-cabeza" id="t-cabeza"><span class="t-logo" id="t-logo"></span><span class="t-titulo"><span class="t-nombre" id="t-nombre">Mi negocio</span><small id="t-fecha"></small></span></div>
+        <div class="t-cuerpo" id="t-cuerpo"></div>
+        <div class="t-fx" aria-hidden="true"></div>
+      </div></div>
+    </aside>
+
+    <aside class="contexto" id="contexto" aria-label="Tu selección"></aside>
   </div>
 
   <footer class="pie">
-    <button type="button" class="btn-sec" id="atras" hidden>Atrás</button>
+    <button type="button" class="btn-sec" id="atras" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Atrás</button>
+    <div class="progreso" aria-hidden="true"><div class="barra" id="barra"><i></i></div></div>
     <button type="button" class="btn-pri" id="siguiente">Siguiente</button>
   </footer>
 </div>
