@@ -284,3 +284,18 @@ input[type=range]{width:100%;accent-color:var(--boton)}
 .cat-item.oculto .cat-nombre{color:var(--suave)}
 .cat-abrir:focus-visible,.cat-ojo:focus-visible,.chip-filtro:focus-visible{outline:2px solid var(--acento,#E8B04B);outline-offset:2px}
 .fila-acciones{display:flex;gap:8px;align-items:center}
+
+/* Tutorial */
+.ayuda-btn{margin-left:auto;font-weight:800;font-size:18px;line-height:1}
+.tuto{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
+.tuto-num{margin:0;font-size:13px;font-weight:700;color:var(--suave);letter-spacing:.02em}
+.tuto-titulo{margin:0;font-size:20px}
+.tuto-texto{margin:0;font-size:16px;line-height:1.5}
+.tuto-puntos{display:flex;gap:6px;justify-content:center;margin-top:10px}
+.tuto-puntos span{width:7px;height:7px;border-radius:50%;background:var(--borde)}
+.tuto-puntos span.on{background:var(--acento,#C9A227);width:20px;border-radius:4px}
+.tuto-apagar{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:14px;color:var(--suave)}
+.tuto-resalte{position:relative;z-index:2;outline:3px solid var(--acento,#C9A227);outline-offset:3px;animation:tuto-pulso 1.4s ease-in-out infinite}
+@keyframes tuto-pulso{0%,100%{outline-offset:3px}50%{outline-offset:7px}}
+@media (prefers-reduced-motion:reduce){.tuto-resalte{animation:none}}
+.seccion-plegable h3{margin:16px 0 6px;font-size:15px}
