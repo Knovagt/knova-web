@@ -118,11 +118,80 @@ function aplicarTema(n) {
   r.setProperty('--tarjeta', f ? '#1E2127' : '#FFFFFF'); r.setProperty('--borde', f ? '#2E323A' : '#E4E2DC');
   document.querySelector('meta[name=theme-color]').setAttribute('content', menu);
   if (n?.nombre) document.title = n.nombre;
+  identidadPWA(n);
   FX.estilos(); FX.aplicar(n?.ajustes?.efectos);
   FX.fondo(n?.ajustes?.efectos, { ...t, fondo });
   document.body.style.backgroundImage = ''; document.body.style.backgroundSize = '';
   if (t.imagen_fondo === 'foto') { const velo = f ? 'rgba(0,0,0,.6),rgba(0,0,0,.6)' : 'rgba(255,255,255,.82),rgba(255,255,255,.82)'; document.body.style.backgroundImage = `linear-gradient(${velo}),` + (t.foto_fondo ? `url(${JSON.stringify(t.foto_fondo)})` : `repeating-linear-gradient(135deg,${acento}33 0 6px,transparent 6px 12px)`); document.body.style.backgroundSize = t.foto_fondo ? 'cover' : ''; }
   if (t.imagen_fondo === 'patron') { document.body.style.backgroundImage = `radial-gradient(${f ? 'rgba(255,255,255,.08)' : 'rgba(21,23,28,.07)'} 1px, transparent 1.5px)`; document.body.style.backgroundSize = '14px 14px'; }
+}
+// ---------- Identidad de la app instalada: nombre e ícono de cada negocio ----------
+// El manifiesto sale de la función "pwa" (uno por negocio). El ícono se dibuja aquí con el logo
+// o las iniciales; iPhone lo toma de apple-touch-icon y Android/Windows del manifiesto.
+const PWA_URL = SUPABASE_URL + '/functions/v1/pwa';
+const firmaTexto = (txt) => { let h = 5381; for (let i = 0; i < txt.length; i++) h = ((h << 5) + h + txt.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function coloresIcono(n) {
+  const t = n?.tema || {}, boton = t.boton || t.primario || '#0B1F3A';
+  return { menu: t.menu || boton, boton, logo: t.logo || '' };
+}
+const firmaIcono = (n) => { const c = coloresIcono(n); return 'v1' + firmaTexto([c.logo, c.menu, c.boton, n?.nombre || ''].join('|')); };
+const iconosHechos = new Map();
+function dibujarIconos(n) {
+  const f = firmaIcono(n);
+  if (iconosHechos.has(f)) return iconosHechos.get(f);
+  const c = coloresIcono(n);
+  const tarea = new Promise((listo) => {
+    if (!c.logo) return listo(null);
+    const i = new Image(); i.onload = () => listo(i); i.onerror = () => listo(null); i.src = c.logo;
+  }).then((img) => {
+    const hacer = (tam, zona) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = tam;
+      const x = cv.getContext('2d');
+      if (img) {
+        x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, tam, tam);
+        const lado = tam * zona, k = Math.min(lado / img.width, lado / img.height), w = img.width * k, h = img.height * k;
+        x.imageSmoothingQuality = 'high'; x.drawImage(img, (tam - w) / 2, (tam - h) / 2, w, h);
+      } else {
+        x.fillStyle = c.menu; x.fillRect(0, 0, tam, tam);
+        x.fillStyle = oscuro(c.menu) ? '#FFFFFF' : '#15171C';
+        x.font = `700 ${Math.round(tam * zona * 0.46)}px Manrope, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText(iniciales(n?.nombre), tam / 2, tam / 2 + tam * 0.02);
+      }
+      return cv.toDataURL('image/png');
+    };
+    return { firma: f, i192: hacer(192, 0.8), i512: hacer(512, 0.8), m512: hacer(512, 0.58) };
+  }).catch(() => null);
+  iconosHechos.set(f, tarea);
+  return tarea;
+}
+function ponEnHead(selector, crear, attr, valor) {
+  let x = document.head.querySelector(selector);
+  if (!x) { x = crear(); document.head.append(x); }
+  if (x.getAttribute(attr) !== valor) x.setAttribute(attr, valor);
+}
+function identidadPWA(n, slug) {
+  slug = slug || n?.slug || new URLSearchParams(location.search).get('n');
+  if (!n?.nombre) return;
+  const link = (rel) => () => { const l = document.createElement('link'); l.rel = rel; return l; };
+  const meta = (name) => () => { const m = document.createElement('meta'); m.name = name; return m; };
+  if (slug && /^[a-z0-9][a-z0-9-]*$/i.test(slug)) ponEnHead('link[rel=manifest]', link('manifest'), 'href', `${PWA_URL}?n=${encodeURIComponent(slug.toLowerCase())}`);
+  ponEnHead('meta[name="apple-mobile-web-app-title"]', meta('apple-mobile-web-app-title'), 'content', n.nombre);
+  ponEnHead('meta[name="application-name"]', meta('application-name'), 'content', n.nombre);
+  ponEnHead('meta[name="apple-mobile-web-app-capable"]', meta('apple-mobile-web-app-capable'), 'content', 'yes');
+  dibujarIconos(n).then((ic) => {
+    if (!ic || ic.firma !== firmaIcono(n)) return;
+    ponEnHead('link[rel="apple-touch-icon"]', link('apple-touch-icon'), 'href', ic.i192);
+    ponEnHead('link[rel="icon"]', link('icon'), 'href', ic.i192);
+    document.head.querySelector('link[rel="icon"]')?.setAttribute('type', 'image/png');
+  });
+}
+// Sube el ícono para que la app instalada (Android, Windows) lo use. Solo cuando cambió.
+async function subirIcono(n) {
+  if (!n?.slug || !navigator.onLine) return;
+  const ic = await dibujarIconos(n);
+  if (!ic || leerLocal('icono:' + n.slug) === ic.firma) return;
+  const { error } = await sb.rpc('guardar_icono', { p_firma: ic.firma, p_192: ic.i192, p_512: ic.i512, p_m512: ic.m512 });
+  if (!error) guardarLocal('icono:' + n.slug, ic.firma);
 }
 function logo(n, clase = 'logo') {
   const t = n?.tema || {};
@@ -169,6 +238,7 @@ async function arrancarYa() {
   }
   const neg = E.negocio;
   aplicarTema(neg);
+  subirIcono(neg).catch(() => {});
   if (neg.estado === 'pendiente_pago') return pantallaPago();
   if (neg.estado === 'bloqueado' || neg.estado === 'cancelado') return pantallaBloqueado();
   const inicio = new URLSearchParams(location.hash.slice(1)).get('p');
@@ -1068,7 +1138,7 @@ function seccionMarca() {
     if (error) return aviso(mensajeError(error));
     E.negocio.tema = structuredClone(t);
     guardarLocal('ultimo:' + E.sesion.user.id, { negocio: E.negocio, modulos: E.modulos, rol: E.rol, permisos: E.permisos });
-    aviso('Listo, tu app ya tiene tu logo y tu fondo'); pintarApp();
+    aviso('Listo, tu app ya tiene tu logo y tu fondo'); pintarApp(); aplicarTema(E.negocio); subirIcono(E.negocio).catch(() => {});
   } });
   pintarColores(); pintarTipos(); vivo();
   return el('section', { class: 'panel marca' }, [
