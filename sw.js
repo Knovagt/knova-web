@@ -1,8 +1,8 @@
 // KNOVA · trabajador de fondo: guarda la app en el teléfono para que abra y venda sin internet.
 // Los datos (Supabase) nunca se guardan aquí: la app los maneja con su propia cola.
-const VERSION = 'knova-2026-12-08c';
+const VERSION = 'knova-2026-12-09a';
 const BASE = [
-  './', './index.html', './app/app.css', './app/app.js', './app/modulos1.js', './app/modulos2.js', './app/modulos3.js', './js/config.js', './js/orbe.js', './js/efectos.js', './js/arranque.js',
+  './', './index.html', './app/app.css', './app/app.js', './app/modulos1.js', './app/modulos2.js', './app/modulos3.js', './app/tutorial.js', './js/config.js', './js/orbe.js', './js/efectos.js', './js/arranque.js',
   './manifest.webmanifest', './icono.svg',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'
 ];
