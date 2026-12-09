@@ -8,6 +8,25 @@ const GUARDADO = 'knova-arma-v1';
 
 // ---------- Catálogos ----------
 const TITULOS = ['Cuéntanos de tu negocio', 'Tu logo', 'Tus colores', 'Tipo de menú', 'Efectos', 'Módulos y plan', 'Revisa y activa'];
+const ETAPAS = ['Negocio', 'Logo', 'Colores', 'Menú', 'Efectos', 'Módulos', 'Plan'];
+const SUBTITULOS = [
+  'El nombre aparece en tu app y con tu giro te sugerimos los módulos.',
+  'Sube tu logo o usa tus iniciales. Lo verás en el encabezado de tu app.',
+  'Escoge los colores de tu marca. Cada cambio se ve al instante en la vista previa.',
+  'Decide cómo se mueve tu equipo dentro de la app.',
+  'Lo que se mueve, suena y celebra en tu app. Todo es opcional.',
+  'Elige tu plan y arma tu caja de módulos.',
+  'Revisa lo que armaste y déjanos tu correo para crear tu app.'
+];
+const CONSEJOS = [
+  'Con tu giro marcamos de una vez los módulos que más usa un negocio como el tuyo.',
+  'Un logo cuadrado y con fondo liso se ve mejor en el encabezado y en el ícono de la app.',
+  'Usa un color de botones que contraste con el fondo para que se lean bien en el mostrador.',
+  'Tarjetas es el más fácil para el mostrador. Buscador es el más rápido si tienes muchos productos.',
+  'Toca "Probar una venta" para ver y oír cómo celebra tu app al cobrar.',
+  'Lo que quepa en tus espacios va incluido. Lo demás se cobra aparte.',
+  'No pagas nada para armarla. Pagas cuando la quieras activar.'
+];
 const RUBROS = {
   'Panadería':     { plantilla: 'bakery', reco: ['caja', 'mermas', 'lotes', 'costos', 'proveedores', 'codigos', 'conteo', 'por_cobrar', 'gastos', 'reabastecer', 'metas', 'lealtad', 'cotizaciones'] },
   'Tienda':        { plantilla: 'retail', reco: ['caja', 'codigos', 'conteo', 'reabastecer', 'mermas', 'por_cobrar', 'gastos', 'descuentos', 'costos', 'lealtad', 'metas', 'lotes', 'cotizaciones'] },
@@ -151,64 +170,135 @@ function totales() {
 }
 function error(msg) { const e = $('error'); e.textContent = msg || ''; e.hidden = !msg; }
 
-// ---------- Vista previa ----------
+// ---------- Vista previa (la app real: encabezado, inicio, cifras del día) ----------
+const IC = {
+  inicio: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  vender: 'M3 4h2l2.4 11h10.2L20 7H6.2M9 20.5a1 1 0 1 0 0-.01M17 20.5a1 1 0 1 0 0-.01',
+  productos: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
+  ventas: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
+  clientes: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
+  mas: 'M12 5v14M5 12h14',
+  ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
+  buscar: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-3.5-3.5'
+};
+function ico(n, t = 16) {
+  const NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('width', t); v.setAttribute('height', t); v.setAttribute('fill', 'none'); v.setAttribute('stroke', 'currentColor');
+  v.setAttribute('stroke-width', '1.8'); v.setAttribute('stroke-linecap', 'round'); v.setAttribute('stroke-linejoin', 'round'); v.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', IC[n]); v.append(p); return v;
+}
+const PANT = [['vender', 'Vender', 'Cobra en segundos'], ['productos', 'Productos', 'Inventario y precios'], ['ventas', 'Ventas', 'Lo que has vendido'], ['clientes', 'Clientes', 'Tu cartera'], ['mas', 'Más', 'Todas tus herramientas']];
+const sobre = (hex) => (oscuro(hex) ? '#FFFFFF' : '#182230');
+const hoyTxt = () => new Date().toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });
+function paleta() {
+  const osc = oscuro(s.c.fondo);
+  return { osc, texto: osc ? '#F3F4F6' : '#182230', suave: osc ? 'rgba(255,255,255,.62)' : '#68717D', linea: osc ? 'rgba(255,255,255,.14)' : 'rgba(24,34,48,.10)', sup: osc ? 'rgba(255,255,255,.07)' : '#FFFFFF' };
+}
+function logoEn(nodo, fondoMenu) {
+  nodo.replaceChildren();
+  if (s.logo) { nodo.style.backgroundImage = `url(${s.logo})`; nodo.style.backgroundColor = '#fff'; nodo.style.color = ''; }
+  else { const f = oscuro(fondoMenu) ? s.c.acento : s.c.boton; nodo.style.backgroundImage = ''; nodo.style.backgroundColor = f; nodo.style.color = sobre(f); nodo.textContent = iniciales(); }
+}
+function cifrasDia(cols) {
+  const t = paleta();
+  const g = el('div', { class: 't-cifras' }); g.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+  [['Vendido hoy', 'Q0.00'], ['Ventas hoy', '0'], ['Productos', '0'], ['Por acabarse', '0']].forEach(([k, v]) => {
+    const c = el('div', { class: 't-cifra' }, [el('span', { text: k }), el('strong', { text: v })]);
+    c.style.background = t.sup; c.style.borderColor = t.linea; c.firstChild.style.color = t.suave; g.append(c);
+  });
+  return g;
+}
+function bloqueHoy(cols) {
+  const t = paleta();
+  const h = (x) => { const e = el('h4', { class: 't-h', text: x }); e.style.color = t.texto; return e; };
+  const vacio = el('div', { class: 't-vacio', text: 'Todavía no hay ventas hoy.' }); vacio.style.color = t.suave; vacio.style.borderColor = t.linea;
+  return [h('Hoy'), cifrasDia(cols), h('Últimas ventas'), vacio];
+}
+function inicioSegunEstilo(ancho) {
+  const t = paleta(), partes = [];
+  if (s.estilo === 'tarjetas') {
+    const g = el('div', { class: 't-tarjetas' + (ancho ? ' ancho' : '') });
+    PANT.forEach(([id, n, d], i) => {
+      const fondo = i === 0 ? s.c.boton : i === 1 ? s.c.acento : null;
+      const b = el('div', { class: 't-tarjeta ' + (i === 0 ? 'grande t-pri' : i === 1 ? 'media' : '') }, [ico(id, ancho ? 18 : 16), el('div', {}, [el('strong', { text: n }), el('span', { text: d })])]);
+      b.style.background = fondo || t.sup; b.style.color = fondo ? sobre(fondo) : t.texto; b.style.borderColor = fondo ? 'transparent' : t.linea;
+      g.append(b);
+    });
+    partes.push(g);
+  } else if (s.estilo === 'buscador') {
+    const orbe = el('canvas', { class: 't-orbe', 'data-orbe': 'breathing', 'data-tinta': s.c.boton, 'data-fondo': s.c.fondo, 'aria-hidden': 'true' });
+    const h = el('h4', { class: 't-pregunta', text: '¿Qué necesitas hoy?' }); h.style.color = t.texto;
+    const caja = el('div', { class: 't-busca' }, [ico('buscar', 14), el('span', { text: '¿Qué necesitas? Ej. harina, vender…' })]);
+    caja.style.background = t.sup; caja.style.borderColor = t.linea; caja.style.color = t.suave;
+    const atajos = el('div', { class: 't-atajos' }, PANT.slice(0, 4).map(([, n]) => { const x = el('span', { text: n }); x.style.borderColor = t.linea; x.style.color = t.texto; return x; }));
+    partes.push(el('div', { class: 't-buscador' }, [orbe, h, caja, atajos]));
+  }
+  return partes;
+}
 function pintarVista() {
-  const t = $('telefono'), fondoOsc = oscuro(s.c.fondo);
-  const e = efx();
-  t.className = 'telefono ' + (e.animaciones.velocidad === 'ninguna' ? 'ef-ninguno' : e.fondo.tipo !== 'ninguno' ? 'ef-llamativos' : 'ef-suaves') + ' fx-' + e.fondo.tipo;
-  t.style.setProperty('--vel', { lento: 1.6, normal: 1, rapido: 0.6, ninguna: 0 }[e.animaciones.velocidad] ?? 1);
-  t.style.setProperty('--boton', s.c.boton);
-  t.style.setProperty('--acento', s.c.acento);
-  t.style.backgroundColor = s.c.fondo;
-  t.style.backgroundImage = s.fondoImg === 'patron' ? `radial-gradient(${fondoOsc ? 'rgba(255,255,255,.12)' : 'rgba(21,23,28,.10)'} 1px, transparent 1.5px)`
+  const tel = $('telefono'), e = efx(), t = paleta();
+  tel.className = 'telefono ' + (e.animaciones.velocidad === 'ninguna' ? 'ef-ninguno' : e.fondo.tipo !== 'ninguno' ? 'ef-llamativos' : 'ef-suaves') + ' fx-' + e.fondo.tipo + ' estilo-' + s.estilo;
+  tel.style.setProperty('--vel', { lento: 1.6, normal: 1, rapido: 0.6, ninguna: 0 }[e.animaciones.velocidad] ?? 1);
+  tel.style.setProperty('--boton', s.c.boton);
+  tel.style.setProperty('--acento', s.c.acento);
+  tel.style.backgroundColor = s.c.fondo;
+  tel.style.backgroundImage = s.fondoImg === 'patron' ? `radial-gradient(${t.osc ? 'rgba(255,255,255,.12)' : 'rgba(21,23,28,.10)'} 1px, transparent 1.5px)`
     : s.fondoImg === 'foto' ? 'linear-gradient(rgba(255,255,255,.75),rgba(255,255,255,.75)),repeating-linear-gradient(135deg,#D8C3A5 0 6px,#CBB291 6px 12px)' : 'none';
-  t.style.backgroundSize = s.fondoImg === 'patron' ? '8px 8px' : '';
-  const cab = $('t-cabeza'); cab.style.background = s.c.menu; cab.style.color = oscuro(s.c.menu) ? '#fff' : '#15171C';
-  const logo = $('t-logo');
-  if (s.logo) { logo.style.backgroundImage = `url(${s.logo})`; logo.style.backgroundColor = '#fff'; logo.textContent = ''; }
-  else { logo.style.backgroundImage = ''; logo.style.background = oscuro(s.c.menu) ? '#fff' : s.c.boton; logo.style.color = oscuro(s.c.menu) ? s.c.menu : '#fff'; logo.textContent = iniciales(); }
+  tel.style.backgroundSize = s.fondoImg === 'patron' ? '8px 8px' : '';
+  const cab = $('t-cabeza'); cab.style.background = s.c.menu; cab.style.color = sobre(s.c.menu);
+  const logo = $('t-logo'); logoEn(logo, s.c.menu);
   $('t-nombre').textContent = s.nombre || 'Mi negocio';
+  $('t-fecha').textContent = hoyTxt();
 
-  const linea = fondoOsc ? 'rgba(255,255,255,.22)' : 'rgba(21,23,28,.12)';
-  const clara = fondoOsc ? 'rgba(255,255,255,.14)' : '#fff';
   const cuerpo = $('t-cuerpo'); cuerpo.replaceChildren();
   const area = el('div', { class: 't-area' });
+  area.append(...inicioSegunEstilo(false), ...bloqueHoy(2));
   if (s.estilo === 'clasico') {
     const lado = s.pos === 'lado';
     cuerpo.style.flexDirection = lado ? 'row' : s.pos === 'arriba' ? 'column' : 'column-reverse';
-    const menu = el('div', { class: 't-menu' }, [el('i'), el('i'), el('i'), el('i')]);
-    menu.style.background = s.c.menu; menu.style.flexDirection = lado ? 'column' : 'row';
+    const menu = el('div', { class: 't-menu ' + (lado ? 'lado' : 'fila') }, [['inicio', 'Inicio'], ...PANT.slice(0, 4).map(([id, n]) => [id, n])].map(([id, n], i) => {
+      const b = el('span', { class: 't-mi' + (i === 0 ? ' activo' : '') }, [ico(id, 14), lado ? null : el('small', { text: n })]);
+      if (i === 0) b.style.color = s.c.acento; return b;
+    }));
+    menu.style.background = s.c.menu; menu.style.color = sobre(s.c.menu);
     cuerpo.append(menu);
-    const pri = el('i', { class: 't-pri' }); Object.assign(pri.style, { height: '22px', borderRadius: '5px', background: s.c.boton, display: 'block' });
-    area.append(pri);
-    [100, 75, 100, 60].forEach((w) => { const l = el('i', { class: 't-linea' }); Object.assign(l.style, { width: w + '%', background: linea, display: 'block' }); area.append(l); });
-  } else if (s.estilo === 'tarjetas') {
-    cuerpo.style.flexDirection = 'column';
-    const g = el('div', { class: 't-grid' });
-    [s.c.boton, s.c.acento, clara, clara, clara].forEach((c, i) => { const x = el('i', { class: i === 0 ? 't-pri' : '' }); x.style.background = c; g.append(x); });
-    area.append(g);
   } else {
     cuerpo.style.flexDirection = 'column';
-    const orbe = el('canvas', { class: 't-orbe', 'data-orbe': 'breathing', 'data-tinta': fondoOsc ? s.c.acento : s.c.boton, 'data-fondo': s.c.fondo, 'aria-hidden': 'true' });
-    orbe.style.width = '30px'; orbe.style.height = '30px';
-    const b = el('i', { class: 't-busca' }); Object.assign(b.style, { background: clara, border: `1px solid ${linea}`, display: 'block' });
-    const g = el('div', { class: 't-grid' }); g.style.gridAutoRows = '18px';
-    [s.c.boton, clara].forEach((c, i) => { const x = el('i', { class: i === 0 ? 't-pri' : '' }); x.style.background = c; x.style.gridRow = 'auto'; g.append(x); });
-    area.append(orbe, b, g);
   }
   cuerpo.append(area);
+  pintarPC();
   window.KnovaOrbe?.montarTodos(document);
-  // El teléfono "se arma": la pieza que cambió brilla y entra de nuevo
+  // Lo que cambió se marca un momento para que se note qué hizo cada elección
   const firma = { cab: [s.c.menu, s.nombre, s.logo ? 1 : 0].join(), logo: [s.logo?.length, s.c.boton].join(), cuerpo: [s.estilo, s.pos, s.c.boton, s.c.acento, s.c.fondo, s.fondoImg].join(), fx: JSON.stringify(e.fondo) };
   if (vistaPrev) {
     if (firma.cab !== vistaPrev.cab) pulso(cab);
     if (firma.logo !== vistaPrev.logo) pulso(logo);
-    if (firma.cuerpo !== vistaPrev.cuerpo) cuerpo.querySelectorAll('.t-area > *, .t-grid > i, .t-menu').forEach((x, i) => { x.style.animationDelay = i * 45 + 'ms'; x.classList.add('arma'); });
-    if (firma.fx !== vistaPrev.fx) pulso(t);
+    if (firma.cuerpo !== vistaPrev.cuerpo) cuerpo.querySelectorAll('.t-tarjeta, .t-buscador, .t-menu, .t-cifra').forEach((x, i) => { x.style.animationDelay = i * 30 + 'ms'; x.classList.add('arma'); });
+    if (firma.fx !== vistaPrev.fx) pulso(tel);
   }
   vistaPrev = firma;
 }
+// La misma app en computadora (portada): menú lateral con tu marca
+function pintarPC() {
+  const pc = $('pc'); if (!pc) return;
+  const t = paleta();
+  const marcaLogo = el('span', { class: 'pc-logo' }); logoEn(marcaLogo, s.c.menu);
+  const lateral = el('div', { class: 'pc-lado' }, [
+    el('div', { class: 'pc-marca' }, [marcaLogo, el('div', {}, [el('strong', { text: s.nombre || 'Mi negocio' }), el('small', { text: hoyTxt() })])]),
+    ...[['inicio', 'Inicio'], ...PANT.map(([id, n]) => [id, n])].map(([id, n], i) => el('span', { class: 'pc-item' + (i === 0 ? ' activo' : '') }, [ico(id, 15), n])),
+    el('span', { class: 'pc-rel' }), el('span', { class: 'pc-item' }, [ico('ajustes', 15), 'Ajustes'])
+  ]);
+  lateral.style.background = s.c.menu; lateral.style.color = sobre(s.c.menu);
+  lateral.style.setProperty('--activo', oscuro(s.c.menu) ? 'rgba(255,255,255,.12)' : 'rgba(24,34,48,.07)');
+  lateral.style.setProperty('--marca-act', s.c.acento);
+  const tituloPc = el('div', { class: 'pc-cab' }, [el('strong', { text: s.nombre || 'Mi negocio' }), el('small', { text: hoyTxt() })]);
+  tituloPc.style.color = t.texto; tituloPc.style.borderColor = t.linea; tituloPc.lastChild.style.color = t.suave;
+  const main = el('div', { class: 'pc-main' }, [tituloPc, el('div', { class: 'pc-cont' }, [...inicioSegunEstilo(true), ...bloqueHoy(4)])]);
+  main.style.background = s.c.fondo;
+  pc.replaceChildren(lateral, main);
+}
 let vistaPrev = null;
+function pulso2(x) { x.classList.remove('cambia-titulo'); void x.offsetWidth; x.classList.add('cambia-titulo'); }
 function pulso(x) { x.classList.remove('pulso'); void x.offsetWidth; x.classList.add('pulso'); }
 
 // ---------- Pasos ----------
@@ -237,7 +327,7 @@ function pintarPaso2() {
     const inp = el('input', { type: 'color', value: s.c[k], 'aria-label': 'Otro color para ' + p.nombre.toLowerCase() });
     inp.addEventListener('input', (e) => set({ c: { ...s.c, [k]: e.target.value.toUpperCase() } }));
     libre.append(inp); fila.append(libre);
-    return el('div', { class: 'fila-color' }, [el('span', { class: 'etiqueta', text: p.nombre.toUpperCase() }), fila]);
+    return el('div', { class: 'fila-color' }, [el('div', { class: 'fila-color-cab' }, [el('span', { class: 'etiqueta', text: p.nombre }), el('code', { text: s.c[k].toUpperCase() })]), fila]);
   }));
   $('fondos-img').replaceChildren(...[['liso', 'Liso'], ['patron', 'Patrón'], ['foto', 'Foto']].map(([id, n]) => boton(n, s.fondoImg === id, () => set({ fondoImg: id }))));
 }
@@ -355,28 +445,90 @@ function pintarPaso6() {
 }
 
 let pasoPrev = null;
+const alcanzado = () => Math.max(s.maxPaso || 0, s.paso);
+const bloqueado = () => !!s.creado || !!s.enviado;
+function irA(i) {
+  if (bloqueado() || i === s.paso || i > alcanzado()) return;
+  error(''); set({ paso: i });
+  document.getElementById('configurador').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function pintarEtapas() {
+  const max = alcanzado();
+  $('etapas').replaceChildren(...ETAPAS.map((n, i) => {
+    const estado = i < s.paso ? 'hecho' : i === s.paso ? 'actual' : 'pendiente';
+    const b = el('button', { type: 'button', class: 'etapa ' + estado, 'aria-current': i === s.paso ? 'step' : null, 'aria-label': `${n}, paso ${i + 1} de 7`, on: () => irA(i) }, [
+      el('span', { class: 'num', text: estado === 'hecho' ? '' : String(i + 1) }), el('span', { class: 'nom', text: n })
+    ]);
+    if (i > max || bloqueado()) b.disabled = true;
+    return el('li', { class: estado }, [b]);
+  }));
+  $('contador-paso').textContent = `Paso ${s.paso + 1} de 7 · ${ETAPAS[s.paso]}`;
+  $('barra').firstChild.style.width = ((s.paso + 1) / 7 * 100).toFixed(1) + '%';
+}
+const ctxPrev = [];
+function pintarContexto() {
+  const c = $('contexto'), t = totales(), fin = s.paso >= 5;
+  const nombres = { clasico: 'Clásico', tarjetas: 'Tarjetas', buscador: 'Buscador' };
+  const tonos = el('span', { class: 'ctx-tonos' }, ['menu', 'boton', 'acento', 'fondo'].map((k) => { const x = el('i', { title: PALETAS[k].nombre }); x.style.background = s.c[k]; return x; }));
+  const filasSel = [
+    ['Negocio', `${s.nombre.trim() || 'Sin nombre'} · ${rubroTexto()}`],
+    ['Logo', s.logo ? 'Imagen subida' : 'Iniciales ' + iniciales()],
+    ['Colores', tonos],
+    ['Menú', nombres[s.estilo] + (s.estilo === 'clasico' ? ', ' + { lado: 'a un lado', arriba: 'arriba', abajo: 'abajo' }[s.pos] : '')],
+    ['Efectos', resumenEf()],
+    ['Módulos', `${MODULOS.filter((m) => incluido(m.id)).length} incluidos` + (t.elegidos.length ? `, ${t.elegidos.length} aparte` : '')],
+    ['Plan', `${t.plan.nombre} · ${q(t.plan.precio_mensual)} al mes`]
+  ];
+  const max = alcanzado();
+  const lista = el('ol', { class: 'ctx-lista' }, filasSel.map(([k, v], i) => {
+    const valor = typeof v === 'string' ? el('span', { class: 'ctx-v', text: v }) : v;
+    const clave = typeof v === 'string' ? v : ['menu', 'boton', 'acento', 'fondo'].map((x) => s.c[x]).join();
+    if (ctxPrev[i] !== undefined && ctxPrev[i] !== clave) valor.classList.add('cambio');
+    ctxPrev[i] = clave;
+    const b = el('button', { type: 'button', class: 'ctx-fila', 'aria-current': i === s.paso ? 'step' : null, on: () => irA(i) }, [el('span', { class: 'ctx-k', text: k }), valor]);
+    if (i > max || bloqueado()) b.disabled = true;
+    return el('li', {}, [b]);
+  }));
+  const partes = [
+    el('div', { class: 'ctx-cab' }, fin
+      ? [el('h3', { text: 'Tu resumen' }), el('p', { class: 'ctx-sub', text: 'Lo que llevas armado y cuánto pagas.' })]
+      : [el('h3', { text: 'Vista previa en tiempo real' }), el('p', { class: 'vivo', text: 'Cambios aplicados al instante' })]),
+    lista
+  ];
+  if (s.paso === 5) {
+    const r = reparto();
+    const tot = el('div', { class: 'caja totales ctx-totales' });
+    filas(tot, [['Creación de tu app', q(t.plan.precio_creacion)], ...(t.unicos ? [['Módulos de pago único', q(t.unicos)]] : []), ['Espacios usados', `${r.usados} de ${r.n}`], '—', ['Hoy pagas', q(t.hoy), 'hoy'], ['Desde el próximo mes', q(t.mensual) + ' al mes']]);
+    partes.push(tot);
+  }
+  partes.push(el('div', { class: 'consejo' }, [ico('foco', 20), el('p', { text: CONSEJOS[s.paso] })]));
+  c.replaceChildren(...partes);
+}
 function pintar() {
-  $('contador-paso').textContent = `Paso ${s.paso + 1} de 7`;
   $('titulo').textContent = s.paso === 6 && s.creado ? 'Todo listo' : TITULOS[s.paso];
-  $('barra').replaceChildren(...TITULOS.map((_, i) => el('span', { class: i <= s.paso ? 'lleno' : '' })));
+  $('subtitulo').textContent = s.paso === 6 && s.creado ? 'Tu app quedó guardada. Estos son tus siguientes pasos.' : SUBTITULOS[s.paso];
+  pintarEtapas();
   const cambio = pasoPrev !== null && pasoPrev !== s.paso, dir = s.paso > pasoPrev ? 'adelante' : 'atras';
   document.querySelectorAll('.paso').forEach((p) => {
     const ver = Number(p.dataset.paso) === s.paso; p.hidden = !ver;
     if (ver && cambio) { p.classList.remove('entra-adelante', 'entra-atras'); void p.offsetWidth; p.classList.add('entra-' + dir); }
   });
-  if (cambio) { pulso($('titulo')); SON[dir](); }
+  if (cambio) { SON[dir](); ['titulo', 'subtitulo'].forEach((id) => pulso2($(id))); }
   pasoPrev = s.paso;
   document.body.dataset.paso = s.paso;
-  $('intro').hidden = s.intro || s.paso > 0 || !!s.creado || s.enviado;
+  $('intro').hidden = bloqueado();
   $('sonido').setAttribute('aria-pressed', String(!s.mudo));
-  $('vista').hidden = s.paso >= 5;
   [pintarPaso0, pintarPaso1, pintarPaso2, pintarPaso3, pintarPaso4, pintarPaso5, pintarPaso6][s.paso]();
   pintarVista();
+  pintarContexto();
   const ult = s.paso === 6, sig = $('siguiente');
-  $('atras').hidden = s.paso === 0 || !!s.creado || s.enviado;
+  $('atras').hidden = s.paso === 0 || bloqueado();
   sig.classList.toggle('final', ult);
-  sig.textContent = !ult ? 'Siguiente' : s.creado ? 'Ir a mi app' : s.enviado ? 'Volver a mandar el enlace' : 'Crear mi app';
+  sig.replaceChildren(!ult ? 'Siguiente' : s.creado ? 'Ir a mi app' : s.enviado ? 'Volver a mandar el enlace' : 'Crear mi app');
+  if (!ult || s.creado) sig.append(ico('flecha', 16));
 }
+IC.flecha = 'M9 6l6 6-6 6';
+IC.foco = 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z';
 
 // ---------- Pago manual (tarjeta por enlace o transferencia) ----------
 const wa = (texto) => `https://wa.me/${PAGO.whatsapp}?text=${encodeURIComponent(texto)}`;
@@ -401,7 +553,7 @@ async function siguiente() {
   error('');
   if (s.paso === 0 && s.nombre.trim().length < 2) { error('Escribe el nombre de tu negocio.'); $('nombre').focus(); return; }
   if (s.paso === 0 && s.rubro === 'Otro' && (s.rubroOtro || '').trim().length < 3) { error('Cuéntanos a qué se dedica tu negocio.'); $('rubro-otro').focus(); return; }
-  if (s.paso < 6) { set({ paso: s.paso + 1 }); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (s.paso < 6) { set({ paso: s.paso + 1, maxPaso: Math.max(s.maxPaso || 0, s.paso + 1) }); document.getElementById('configurador').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (s.creado) {
     location.href = `${APP_URL}/?n=${s.creado.slug}`;
     return;
@@ -502,21 +654,22 @@ $('rubro-otro').addEventListener('input', (e) => set({ rubroOtro: e.target.value
 $('correo').addEventListener('input', (e) => { s.correo = e.target.value; guardar(); });
 $('telefono-wa').addEventListener('input', (e) => { s.telefono = e.target.value; guardar(); });
 $('archivo-logo').addEventListener('change', (e) => cargarLogo(e.target.files[0]));
+{ const zona = $('subir');
+  ['dragenter', 'dragover'].forEach((t) => zona.addEventListener(t, (ev) => { ev.preventDefault(); zona.classList.add('encima'); }));
+  ['dragleave', 'drop'].forEach((t) => zona.addEventListener(t, () => zona.classList.remove('encima')));
+  zona.addEventListener('drop', (ev) => { ev.preventDefault(); cargarLogo(ev.dataTransfer?.files?.[0]); }); }
 $('usar-iniciales').addEventListener('click', () => set({ logo: null, sinLogo: true }));
 $('probar-efecto').addEventListener('click', () => {
   const e = efx(); pulso($('telefono'));
   if (e.celebracion.tipo !== 'ninguna') FX.celebrar(e, [s.c.acento, s.c.boton, '#7FC8A9', '#F2A7C3']);
   FX.sonar('cobrar', e);
 });
-$('empezar').addEventListener('click', () => { SON.listo(); $('intro').classList.add('saliendo'); setTimeout(() => { set({ intro: true }); $('nombre').focus(); }, 520); });
+$('empezar').addEventListener('click', () => {
+  SON.toque();
+  document.getElementById('configurador').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  if (s.paso === 0) setTimeout(() => $('nombre').focus({ preventScroll: true }), 450);
+});
 $('sonido').addEventListener('click', () => { set({ mudo: !s.mudo }); SON.toque(); });
-// Teléfono en 3D: sigue al puntero en computadora y flota solo en el celular
-const escenario = document.querySelector('.escenario');
-window.addEventListener('pointermove', (ev) => {
-  if (ev.pointerType !== 'mouse' || !escenario) return;
-  const x = ev.clientX / innerWidth - 0.5, y = ev.clientY / innerHeight - 0.5;
-  escenario.style.setProperty('--ry', (x * 26).toFixed(1) + 'deg'); escenario.style.setProperty('--rx', (-y * 16).toFixed(1) + 'deg');
-}, { passive: true });
 document.addEventListener('click', (ev) => { if (ev.target.closest('.opcion, .muestra, .modulo, .plan, .interruptor')) SON.toque(); });
 $('siguiente').addEventListener('click', siguiente);
 $('atras').addEventListener('click', () => { error(''); set({ paso: Math.max(0, s.paso - 1) }); });
@@ -527,6 +680,7 @@ if (new URLSearchParams(location.search).has('nuevo')) { s = { ...inicial }; gua
 // Desde la página de KNOVA: ?plan=cloud|multi deja elegido ese plan
 { const pq = new URLSearchParams(location.search).get('plan'); if (['cloud', 'multi'].includes(pq) && pq !== s.plan) { s.plan = pq; guardar(); } }
 pintar();
+if (s.paso > 0 || bloqueado()) requestAnimationFrame(() => document.getElementById('configurador').scrollIntoView({ block: 'start' }));
 // Si la app que se creó desde este navegador ya fue borrada, empezamos de cero (y no mandamos al enlace viejo)
 if (s.creado?.slug) {
   sb.rpc('marca_publica', { p_slug: s.creado.slug }).then(({ data, error: e }) => {
@@ -545,46 +699,3 @@ Promise.all([
 }).catch(() => { /* usamos el respaldo */ });
 // Supabase pide no llamar a la base dentro de este aviso: lo dejamos para el siguiente momento.
 sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION') setTimeout(crearSiHaySesion, 0); });
-
-// ---------- Movimiento: cielo, foco del cursor, chispas y ondas ----------
-{
-  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cielo = (donde, orbe) => {
-    if (!donde || donde.querySelector(':scope > .cielo')) return;
-    const c = document.createElement('div'); c.className = 'cielo'; c.setAttribute('aria-hidden', 'true');
-    c.innerHTML = '<span class="luz l1"></span><span class="luz l2"></span><span class="luz l3"></span><div class="estrellas"></div><span class="foco"></span>'
-      + Array.from({ length: 7 }, (_, i) => `<i class="titila" style="left:${(i * 37 + 11) % 92}%;top:${(i * 53 + 7) % 88}%;animation-delay:${(i * .45).toFixed(2)}s"></i>`).join('')
-      + `<canvas data-orbe="${orbe}" data-tinta="#C9A227" data-fondo="#0B1F3A" style="width:${donde.classList.contains('intro-fono') ? 520 : 420}px;height:${donde.classList.contains('intro-fono') ? 520 : 420}px"></canvas>`;
-    donde.prepend(c);
-    if (!quieto) window.KnovaOrbe?.montarTodos?.(c);
-    donde.addEventListener('pointermove', (ev) => {
-      const r = donde.getBoundingClientRect();
-      c.style.setProperty('--fx', ev.clientX - r.left + 'px'); c.style.setProperty('--fy', ev.clientY - r.top + 'px');
-    }, { passive: true });
-  };
-  cielo(document.querySelector('.intro-fono'), 'weaving');
-  cielo(document.querySelector('.vista'), 'breathing');
-  const fono = document.querySelector('.fono-demo'), introF = document.querySelector('.intro-fono');
-  introF?.addEventListener('pointermove', (ev) => {
-    if (ev.pointerType !== 'mouse' || !fono) return;
-    const r = introF.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - .5, y = (ev.clientY - r.top) / r.height - .5;
-    fono.style.transition = "rotate .4s ease-out"; fono.style.rotate = `${-y} ${x} 0 ${Math.hypot(x, y) * 30}deg`;
-  }, { passive: true });
-  if (!quieto) {
-    document.addEventListener('click', (ev) => {
-      const b = ev.target.closest('.btn-pri, .btn-sec');
-      if (b) {
-        const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), o = document.createElement('span');
-        o.className = 'onda'; o.style.cssText = `width:${d}px;height:${d}px;left:${ev.clientX - r.left - d / 2}px;top:${ev.clientY - r.top - d / 2}px`;
-        b.append(o); setTimeout(() => o.remove(), 650);
-      }
-      if (ev.target.closest('.opcion, .modulo, .plan, .pastilla, .muestra, .interruptor') && ev.clientX) {
-        for (let i = 0; i < 10; i++) {
-          const ch = document.createElement('i'), a = (i / 10) * Math.PI * 2 + Math.random() * .5, dist = 22 + Math.random() * 26;
-          ch.className = 'chispa'; ch.style.cssText = `left:${ev.clientX - 3}px;top:${ev.clientY - 3}px;--dx:${Math.cos(a) * dist}px;--dy:${Math.sin(a) * dist}px`;
-          document.body.append(ch); setTimeout(() => ch.remove(), 750);
-        }
-      }
-    });
-  }
-}
