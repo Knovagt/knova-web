@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY, PAGO } from '../js/config.js';
 import { modulosBase, escanear } from './modulos1.js';
 import { modulosExtra } from './modulos2.js';
 import { modulosNuevos } from './modulos3.js';
+import { instalarTutorial } from './tutorial.js';
 import * as FX from '../js/efectos.js';
 
 // KNOVA · app de los clientes (v1)
@@ -315,7 +316,8 @@ function pintarApp() {
   const cab = el('header', { class: 'cabeza' }, [
     estilo !== 'clasico' && E.pantalla !== 'inicio' ? el('button', { class: 'icono-btn', 'aria-label': 'Volver al inicio', on: () => ir('inicio') }, icono('atras')) : logo(n, 'logo chico'),
     el('div', { class: 'titulo' }, [el('strong', { text: E.pantalla === 'inicio' ? n.nombre : texto(E.pantalla) }), el('small', { text: E.pantalla === 'inicio' ? new Date().toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' }) : n.nombre })]),
-    estilo === 'buscador' ? el('canvas', { 'data-orbe': E.trabajando ? 'working' : 'breathing', 'data-tinta': n.tema?.acento || '#C9A227', 'data-fondo': n.tema?.menu || n.tema?.boton || '#0B1F3A', style: 'width:36px;height:36px', 'aria-hidden': 'true' }) : null
+    estilo === 'buscador' ? el('canvas', { 'data-orbe': E.trabajando ? 'working' : 'breathing', 'data-tinta': n.tema?.acento || '#C9A227', 'data-fondo': n.tema?.menu || n.tema?.boton || '#0B1F3A', style: 'width:36px;height:36px', 'aria-hidden': 'true' }) : null,
+    tuto?.tiene(E.pantalla) ? el('button', { class: 'icono-btn ayuda-btn', 'aria-label': 'Guía de esta pantalla', title: 'Guía de esta pantalla', on: () => tuto.abrir(E.pantalla) }, '?') : null
   ]);
   const bandas = [el('div', { id: 'bandas' })];
 
@@ -339,6 +341,7 @@ function pintarApp() {
   pintarBandas();
   PANTALLAS[E.pantalla].pintar(contenido);
   window.KnovaOrbe?.montarTodos(document);
+  tuto?.alEntrar(E.pantalla);
 }
 function pintarBandas() {
   const caja = document.getElementById('bandas'), n = E.negocio;
@@ -894,6 +897,7 @@ function pAjustes(c) {
     el('div', { class: 'renglon' }, [logo(n, 'logo chico'), el('div', { class: 'info' }, [el('strong', { text: n.nombre }), el('span', { text: `app.knovagt.com/?n=${n.slug}` })]), el('span', { class: 'chip ' + cls, text: txt })]),
     el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: 'Tu cuenta' }), el('span', { text: `${E.sesion.user.email} · ${dueno ? 'Dueño' : E.rol === 'encargado' ? 'Encargado' : 'Empleado'}` })])]),
     seccionInstalar(),
+    tuto ? tuto.seccion() : null,
     el('h2', { text: 'Módulos' }),
     el('div', { class: 'renglon' }, [el('div', { class: 'info' }, [el('strong', { text: `${E.modulos.length} activos` }), el('span', { text: E.modulos.map(nombreModulo).join(', ') || 'Ninguno' })])]),
     dueno ? el('button', { class: 'btn acento ancho', on: () => tiendaModulos(), text: 'Agregar módulos a mi app' }) : null,
@@ -1126,4 +1130,6 @@ function mostrarFalla(e) { raiz.replaceChildren(el('main', { class: 'sola' }, el
 const K = { sb, E, el, q, hoja, aviso, mensajeError, icono, ICONOS, cajaBusca, filtrar, enCarga, falla, cargarProductos, cargarClientes,
   puedeEscribir, fmtCant, ir, pintarApp, hojaProducto, agregarEscaneando, cifra, esRed, PAGO, texto, agregar, logo, hoyISO, seCuenta, guardarTextos: (t) => sb.rpc('actualizar_personalizacion', { p_tema: null, p_textos: t, p_ajustes: null }), actualizarNegocio: (cambios) => Object.assign(E.negocio, cambios) };
 Object.assign(PANTALLAS, modulosBase(K), modulosExtra(K), modulosNuevos(K));
+// Guías de uso por pantalla (se abren solas la primera vez; todas en Ajustes)
+var tuto = instalarTutorial({ E, el, hoja, aviso, ir, PANTALLAS, visibles, abrirTienda: () => tiendaModulos() });
 arrancar().catch(mostrarFalla);
