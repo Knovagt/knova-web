@@ -478,3 +478,4 @@ a.opcion.alta{align-items:flex-start;justify-content:flex-start}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+.modulo.pronto{opacity:.6;cursor:default}.modulo.pronto:hover{border-color:var(--linea)}
