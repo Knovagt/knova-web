@@ -525,32 +525,67 @@ export function modulosExtra(K) {
     cargarProductos().then(pintar).catch((e) => rejilla.replaceChildren(el('p', { class: 'error', text: mensajeError(e) })));
   }
 
-  // ===================== Asistente con IA (v5.0) =====================
-  // Pregunta a la función "asistente" (Supabase). Cuenta consultas del mes: 1,500 incluidas,
-  // el exceso se cobra a Q5 por cada 100 en la siguiente mensualidad; tope de seguridad.
-  function pAsistente(c) {
-    const n = E.negocio, tinta = n.tema?.acento || '#C9A227', fondo = n.tema?.menu || n.tema?.boton || '#0B1F3A';
-    const orbe = el('canvas', { 'data-orbe': 'breathing', 'data-tinta': tinta, 'data-fondo': fondo, style: 'width:44px;height:44px;flex:none', 'aria-hidden': 'true' });
-    const ponerOrbe = (estado) => { orbe.dataset.orbe = estado; window.KnovaOrbe?.montarTodos?.(orbe.parentNode || c); };
-    const chat = el('div', { class: 'chat', 'aria-live': 'polite' });
-    const inp = el('input', { placeholder: 'Ej. ¿Cuánto vendí hoy?', 'aria-label': 'Pregunta', maxlength: '500' });
-    const fondoChk = el('input', { type: 'checkbox' });
-    const usoCaja = el('div', { class: 'ayuda' });
-    const historial = [];
-    let ocupado = false;
-    const decir = (quien, t) => { const p = el('p', { class: 'msj ' + quien, text: t }); chat.append(p); chat.scrollTop = chat.scrollHeight; return p; };
-    const fmt = (x) => Number(x || 0).toLocaleString('es-GT');
+  // ===================== Asistente con IA (v5.1) =====================
+  // Una sola conversación por sesión, que se usa en tres lugares: la pantalla Asistente,
+  // la búsqueda del inicio (estilo buscador) y el botón flotante del inicio (otros estilos).
+  // Cuenta consultas del mes: 1,500 incluidas; el exceso va a la siguiente mensualidad.
+  const IA = { historial: [], ocupado: false };
+  const fmt = (x) => Number(x || 0).toLocaleString('es-GT');
+  // El orbe va sobre la tarjeta clara: tinta del botón del negocio sobre blanco
+  const colores = () => ({ tinta: E.negocio.tema?.boton || '#0B1F3A', fondo: E.negocio.tema?.tarjeta || '#FFFFFF' });
+  const orbeIA = (estado, px) => el('canvas', { 'data-orbe': estado, 'data-tinta': colores().tinta, 'data-fondo': colores().fondo, style: `width:${px}px;height:${px}px;flex:none`, 'aria-hidden': 'true' });
+  const montar = (n) => window.KnovaOrbe?.montarTodos?.(n);
+  const claveResumen = () => `knova-ia-resumen-${E.negocio.id}-${hoyLocal()}`;
+  const resumenGuardado = () => { try { return localStorage.getItem(claveResumen()); } catch { return null; } };
+
+  async function llamarIA(cuerpo) {
+    const { data, error } = await sb.functions.invoke('asistente', { body: cuerpo });
+    if (!error) return data;
+    let det = null; try { det = await error.context?.json?.(); } catch { /* sin cuerpo */ }
+    const e = new Error(det?.error || 'No pude conectar con el asistente. Revisa tu internet e intenta de nuevo.'); e.motivo = det?.motivo; throw e;
+  }
+
+  // Crea la conversación. op: { cabeza, uso, sugerencias, compacto, alto, inicial, resumenAuto }
+  function crearChatIA(op = {}) {
+    const n = E.negocio;
+    const raizIA = el('div', { class: 'ia' + (op.compacto ? ' compacto' : '') });
+    const orbeCab = orbeIA('breathing', 52);
+    const chat = el('div', { class: 'ia-chat', 'aria-live': 'polite', style: op.alto ? `max-height:${op.alto}` : null });
+    const inp = el('input', { type: 'text', placeholder: 'Pregúntale a tu negocio…', 'aria-label': 'Pregunta para la IA', maxlength: '500', enterkeyhint: 'send' });
+    const enviarBtn = el('button', { type: 'submit', class: 'ia-enviar', 'aria-label': 'Enviar' });
+    enviarBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+    const fondoBtn = el('button', { type: 'button', class: 'ia-fondo', 'aria-pressed': 'false', title: 'Respuesta más detallada (cuenta como 5 consultas)' }, '✦ A fondo');
+    fondoBtn.addEventListener('click', () => fondoBtn.setAttribute('aria-pressed', String(fondoBtn.getAttribute('aria-pressed') !== 'true')));
+    const form = el('form', { class: 'ia-escribir' }, [fondoBtn, inp, enviarBtn]);
+    const usoPill = el('button', { type: 'button', class: 'ia-uso-pill', hidden: '' });
+    const usoCaja = el('div', { class: 'ia-uso', hidden: '' });
+    usoPill.addEventListener('click', () => { usoCaja.hidden = !usoCaja.hidden; });
+    const sinRed = el('div', { class: 'ia-sinred', hidden: navigator.onLine ? '' : null, text: 'Sin internet: la IA necesita conexión. El resto de la app sigue funcionando.' });
+
+    const ponerOrbe = (estado) => { orbeCab.dataset.orbe = estado; montar(orbeCab.parentNode || raizIA); };
+    const burbuja = (quien, t) => {
+      const fila = el('div', { class: 'ia-fila ' + quien });
+      const b = el('div', { class: 'ia-msj' });
+      if (t == null) b.append(el('span', { class: 'ia-puntos', 'aria-label': 'Pensando' }, [el('i'), el('i'), el('i')])); else b.textContent = t;
+      if (quien === 'ella') fila.append(orbeIA(t == null ? 'working' : 'breathing', 22));
+      fila.append(b); chat.append(fila); montar(fila); chat.scrollTop = chat.scrollHeight;
+      return { fila, b };
+    };
+    const responder = (m, t) => { m.b.replaceChildren(); m.b.textContent = t; const o = m.fila.querySelector('canvas'); if (o) { o.dataset.orbe = 'breathing'; montar(m.fila); } chat.scrollTop = chat.scrollHeight; };
 
     function pintarUso(u) {
-      if (!u) return usoCaja.replaceChildren();
+      if (!u || op.uso === false) return;
       const pct = Math.min(100, Math.round((u.usadas / u.incluidas) * 100));
       const extra = Math.max(0, u.usadas - u.incluidas);
       const cargo = Math.ceil(extra / (u.bloque || 100)) * (u.precio_bloque ?? 5);
-      const partes = [el('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, [
-          el('span', { text: `Este mes: ${fmt(u.usadas)} de ${fmt(u.incluidas)} consultas incluidas` }),
-          pct >= 80 ? el('span', { class: 'chip ' + (pct >= 100 ? 'mal' : 'alerta'), text: pct >= 100 ? 'Ya usaste lo incluido' : `${pct} %` }) : null]),
-        el('div', { style: 'height:6px;border-radius:99px;background:var(--borde);overflow:hidden' }, [el('i', { style: `display:block;height:100%;width:${pct}%;background:${pct >= 100 ? 'var(--mal)' : 'var(--boton)'}` })])];
-      if (extra > 0) partes.push(el('span', { text: `Extra: ${fmt(extra)} consultas = ${q(cargo)} en tu próxima mensualidad (Q${u.precio_bloque ?? 5} por cada ${u.bloque || 100}). Tope de seguridad: ${fmt(u.tope)}.` }));
+      usoPill.hidden = false;
+      usoPill.className = 'ia-uso-pill' + (pct >= 100 ? ' mal' : pct >= 80 ? ' alerta' : '');
+      usoPill.replaceChildren(el('i', { style: `--p:${pct}%` }), `${fmt(u.usadas)} / ${fmt(u.incluidas)}`);
+      const partes = [
+        el('strong', { text: `Este mes llevas ${fmt(u.usadas)} de ${fmt(u.incluidas)} consultas incluidas` }),
+        el('div', { class: 'ia-barra' }, [el('i', { style: `width:${pct}%` })]),
+        el('span', { text: extra > 0 ? `Extra: ${fmt(extra)} consultas = ${q(cargo)} en tu próxima mensualidad.` : `Si pasas de ${fmt(u.incluidas)}, cada ${u.bloque || 100} consultas extra cuestan Q${u.precio_bloque ?? 5}.` })
+      ];
       if (E.rol === 'dueno' && u.tope_max) {
         const sel = el('select', { 'aria-label': 'Tope de consultas del mes' }, [1500, 3000, 4500, 7500, 10000, 15000].filter((x) => x <= u.tope_max)
           .map((x) => el('option', { value: String(x), text: `Tope: ${fmt(x)} consultas${x > u.incluidas ? ` (hasta ${q(Math.ceil((x - u.incluidas) / (u.bloque || 100)) * (u.precio_bloque ?? 5))} extra)` : ' (sin cobro extra)'}`, ...(x === u.tope ? { selected: '' } : {}) })));
@@ -558,57 +593,66 @@ export function modulosExtra(K) {
         partes.push(sel);
       }
       usoCaja.replaceChildren(...partes);
+      if (pct >= 100) usoCaja.hidden = false;
     }
-    async function cargarUso() { try { const { data } = await sb.rpc('ia_estado'); pintarUso(data); } catch { /* sin conexión */ } }
+    async function cargarUso() { if (op.uso === false) return; try { const { data } = await sb.rpc('ia_estado'); pintarUso(data); } catch { /* sin conexión */ } }
 
-    async function preguntar(cuerpo) {
-      const { data, error } = await sb.functions.invoke('asistente', { body: cuerpo });
-      if (!error) return data;
-      let det = null; try { det = await error.context?.json?.(); } catch { /* sin cuerpo */ }
-      const e = new Error(det?.error || 'No pude conectar con el asistente. Revisa tu internet e intenta de nuevo.'); e.motivo = det?.motivo; e.uso = det?.uso; throw e;
-    }
-
-    async function enviar(texto, modo) {
-      if (ocupado) return;
-      if (!navigator.onLine) return aviso('El asistente necesita internet.');
+    async function preguntar(texto, modo) {
+      if (IA.ocupado) return;
+      if (!navigator.onLine) return aviso('La IA necesita internet.');
       const t = (texto || '').trim();
       if (!modo && !t) return;
-      ocupado = true; ponerOrbe('working');
-      if (!modo) { decir('yo', t); historial.push({ rol: 'yo', texto: t }); inp.value = ''; }
-      const burbuja = decir('ella', modo === 'resumen' ? 'Preparando tu resumen de hoy…' : 'Pensando…');
+      IA.ocupado = true; ponerOrbe('working'); enviarBtn.disabled = true;
+      if (!modo) { burbuja('yo', t); IA.historial.push({ rol: 'yo', texto: t }); inp.value = ''; }
+      const m = burbuja('ella', null);
       try {
-        const r = await preguntar(modo === 'resumen' ? { modo: 'resumen' } : { mensajes: historial, a_fondo: fondoChk.checked });
-        burbuja.textContent = r.texto;
-        if (!modo) historial.push({ rol: 'ella', texto: r.texto });
-        if (modo === 'resumen') { try { localStorage.setItem(claveResumen, r.texto); } catch { /* sin almacenamiento */ } }
-        fondoChk.checked = false;
+        const r = await llamarIA(modo === 'resumen' ? { modo: 'resumen' } : { mensajes: IA.historial.slice(-10), a_fondo: fondoBtn.getAttribute('aria-pressed') === 'true' });
+        responder(m, r.texto);
+        if (modo === 'resumen') { try { localStorage.setItem(claveResumen(), r.texto); } catch { /* sin almacenamiento */ } }
+        else IA.historial.push({ rol: 'ella', texto: r.texto });
+        fondoBtn.setAttribute('aria-pressed', 'false');
       } catch (e) {
-        burbuja.textContent = e.message;
-        if (!modo) historial.pop();
-        if (e.motivo === 'tope' && E.rol === 'dueno') burbuja.textContent += ' Puedes subir tu tope aquí arriba.';
-      } finally { ocupado = false; ponerOrbe(navigator.onLine ? 'breathing' : 'connecting'); cargarUso(); }
+        responder(m, e.message + (e.motivo === 'tope' && E.rol === 'dueno' ? ' Puedes subir tu tope tocando tu consumo arriba.' : ''));
+        m.b.classList.add('error');
+        if (!modo) IA.historial.pop();
+      } finally { IA.ocupado = false; enviarBtn.disabled = false; ponerOrbe(navigator.onLine ? 'breathing' : 'connecting'); cargarUso(); }
     }
+    form.addEventListener('submit', (e) => { e.preventDefault(); preguntar(inp.value); });
 
-    const sugerencias = ['¿Cuánto vendí hoy?', '¿Qué se está acabando?', '¿Quién me debe?', '¿Cómo voy contra la semana pasada?', '¿Qué es lo más vendido?'];
-    const sinRed = el('div', { class: 'banda offline', hidden: navigator.onLine ? '' : null, text: 'Sin internet: el asistente necesita conexión. El resto de la app sigue funcionando.' });
+    const sugerencias = ['Resumen de hoy', '¿Cuánto vendí hoy?', '¿Qué se está acabando?', '¿Quién me debe?', '¿Cómo voy contra la semana pasada?', '¿Qué es lo más vendido?'];
+    const chips = op.sugerencias === false ? null : el('div', { class: 'ia-sugerencias' }, sugerencias.map((s) => el('button', { type: 'button', on: () => s === 'Resumen de hoy' ? (resumenGuardado() ? burbuja('ella', resumenGuardado()) : preguntar('', 'resumen')) : preguntar(s), text: s })));
     const red = () => { sinRed.hidden = navigator.onLine; ponerOrbe(navigator.onLine ? 'breathing' : 'connecting'); };
     window.addEventListener('online', red); window.addEventListener('offline', red);
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') enviar(inp.value); });
 
-    c.append(
-      el('div', { style: 'display:flex;align-items:center;gap:12px;margin-bottom:6px' }, [orbe, el('div', {}, [el('strong', { text: `Asistente de ${n.nombre}` }), el('div', { class: 'ayuda', text: 'Pregúntale lo que quieras saber de tu negocio. Responde con tus datos reales.' })])]),
-      sinRed, usoCaja, chat,
-      el('div', { class: 'atajos' }, sugerencias.map((s) => el('button', { on: () => enviar(s), text: s }))),
-      el('label', { class: 'interruptor' }, [el('span', { text: 'Análisis a fondo (más detallado, cuenta como 5 consultas)' }), fondoChk]),
-      el('div', { class: 'barra-acciones' }, [el('label', { class: 'caja-busca' }, [inp]), el('button', { class: 'btn', on: () => enviar(inp.value), text: 'Preguntar' })]));
+    raizIA.append(...[
+      op.cabeza === false ? null : el('div', { class: 'ia-cabeza' }, [orbeCab, el('div', { class: 'ia-titulo' }, [el('strong', { text: 'Tu asistente' }), el('span', { text: 'Responde con los datos de tu negocio' })]), usoPill]),
+      usoCaja, sinRed, chat, chips, form].filter(Boolean));
+
+    // Lo que ya se habló en esta sesión
+    if (IA.historial.length) IA.historial.forEach((m) => burbuja(m.rol, m.texto));
+    else if (op.inicial) { /* se pregunta abajo */ }
+    else if (resumenGuardado()) burbuja('ella', resumenGuardado());
+    else if (op.resumenAuto && ['dueno', 'encargado'].includes(E.rol) && navigator.onLine) setTimeout(() => preguntar('', 'resumen'), 0);
+    else burbuja('ella', `Hola 👋 Soy el asistente de ${n.nombre}. Pregúntame por ventas, existencias, clientes, citas o lo que necesites saber.`);
+    if (op.inicial) setTimeout(() => preguntar(op.inicial), 0);
     red(); cargarUso();
+    // Los orbes solo se animan ya puestos en la página
+    requestAnimationFrame(() => requestAnimationFrame(() => { raizIA.querySelectorAll('canvas').forEach((x) => { x._firma = null; }); montar(raizIA); }));
+    return { nodo: raizIA, preguntar, enfocar: () => inp.focus() };
+  }
 
-    // Resumen del día: una vez al día para dueño y encargado (cuenta como 1 consulta)
-    const claveResumen = `knova-ia-resumen-${n.id}-${hoyLocal()}`;
-    let guardado = null; try { guardado = localStorage.getItem(claveResumen); } catch { /* sin almacenamiento */ }
-    if (guardado) decir('ella', guardado);
-    else if (['dueno', 'encargado'].includes(E.rol) && navigator.onLine) enviar('', 'resumen');
-    else decir('ella', `Hola, soy el asistente de ${n.nombre}. ¿Qué quieres saber?`);
+  // Panel que sube con la conversación (botón flotante del inicio y "seguir conversando")
+  function hojaIA(inicial) {
+    const conv = crearChatIA({ alto: 'min(52vh,520px)', inicial });
+    const cerrar = hoja('Asistente con IA', [conv.nodo]);
+    [...document.querySelectorAll('.hoja-fondo .hoja')].at(-1)?.classList.add('hoja-ia');
+    setTimeout(() => conv.enfocar(), 60);
+    return cerrar;
+  }
+  K.chatIA = crearChatIA; K.hojaIA = hojaIA;
+
+  function pAsistente(c) {
+    c.append(crearChatIA({ resumenAuto: true, alto: 'min(56vh,620px)' }).nodo);
   }
 
   // ===================== Avisos por WhatsApp =====================
