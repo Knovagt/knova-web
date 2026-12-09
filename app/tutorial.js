@@ -200,7 +200,8 @@ const PANTALLA = {
   ] },
   asistente: { pasos: [
     { t: 'Pregúntale', d: 'Toca una pregunta (¿cuánto vendí hoy?, ¿qué se está acabando?) o escribe la tuya y toca "Preguntar".' },
-    { t: 'Con tus datos', d: 'Responde con la información de tu negocio.' }
+    { t: 'Con tus datos', d: 'Responde con la información real de tu negocio. Cada día te prepara un resumen al abrirlo.' },
+    { t: 'Tus consultas', d: 'Arriba ves cuántas consultas llevas este mes. Si pasas de las incluidas, el extra se suma a tu próxima mensualidad. El dueño puede ponerle un tope.' }
   ] },
   whatsapp: { pasos: [
     { t: 'Mensajes listos', d: 'Elige el tipo de aviso (pedido listo, recordar pago, promoción) y ajusta el texto. Toca "Guardar mensajes".' },
