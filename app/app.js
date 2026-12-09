@@ -1043,6 +1043,8 @@ async function tiendaModulos() {
   if (!faltan.length) { lista.replaceChildren(el('div', { class: 'vacio', text: '¡Ya tienes todos los módulos!' })); return; }
   // ¿Le quedan espacios libres en su caja? Entonces lo que va en la caja entra gratis
   const enCaja = (x) => !x.usa_servicio_externo;
+  const PROXIMAMENTE = ['whatsapp', 'fel'];   // aún no se pueden pedir
+  faltan.sort((a, b) => PROXIMAMENTE.includes(a.id) - PROXIMAMENTE.includes(b.id));
   const muestra = faltan.find(enCaja);
   let libre = false;
   if (muestra) { const { data } = await sb.rpc('modulo_incluido', { p_negocio: E.negocio.id, p_modulo: muestra.id }); libre = data === true; }
@@ -1050,11 +1052,11 @@ async function tiendaModulos() {
     const k = Object.keys(PANTALLAS).find((y) => PANTALLAS[y].modulo === x.id);
     const precio = libre && enCaja(x) ? 'Gratis: entra en un espacio libre de tu caja'
       : x.cobro === 'mensual' ? `${q(x.precio)} al mes` : `${q(x.precio)} una vez`;
-    const pedido = pedidos.has(x.id);
-    return el('div', { class: 'renglon modulo-tienda' }, [
+    const pedido = pedidos.has(x.id), pronto = PROXIMAMENTE.includes(x.id);
+    return el('div', { class: 'renglon modulo-tienda', style: pronto ? 'opacity:.65' : null }, [
       icono(k ? PANTALLAS[k].icono : 'mas', 24),
-      el('div', { class: 'info' }, [el('strong', { text: x.nombre }), el('span', { text: (k ? PANTALLAS[k].desc + ' · ' : '') + precio })]),
-      pedido ? el('span', { class: 'chip alerta', text: 'Pedido' }) : el('button', { class: 'btn', style: 'height:40px', text: 'Lo quiero', on: () => { cerrar(); pedirModulo(x, precio); } })]);
+      el('div', { class: 'info' }, [el('strong', { text: x.nombre }), el('span', { text: (k ? PANTALLAS[k].desc : '') + (pronto ? '' : (k ? ' · ' : '') + precio) })]),
+      pronto ? el('span', { class: 'chip', text: 'Próximamente' }) : pedido ? el('span', { class: 'chip alerta', text: 'Pedido' }) : el('button', { class: 'btn', style: 'height:40px', text: 'Lo quiero', on: () => { cerrar(); pedirModulo(x, precio); } })]);
   }));
 }
 function pedirModulo(m, precio) {
