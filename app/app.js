@@ -509,13 +509,34 @@ async function pInicio(c) {
       el('button', { class: 'tarjeta-modulo ' + (tamanos[k] || ''), on: () => ir(k) }, [icono(PANTALLAS[k].icono, 28), el('div', {}, [el('strong', { text: texto(k) }), el('br'), el('span', { text: PANTALLAS[k].desc })])]))));
   } else if (estilo === 'buscador') {
     const res = el('div', { class: 'resultados' });
-    const { caja, inp } = cajaBusca('¿Qué necesitas? Ej. harina, vender, clientes', () => buscarGlobal(res));
-    c.append(el('section', { class: 'buscador-inicio' }, [
+    const conIA = iaDisponible();
+    const zonaIA = el('div', { class: 'ia-en-busqueda' });
+    // Con IA: Enter (o la fila "Preguntar a la IA") responde ahí mismo, debajo de la búsqueda
+    const preguntarIA = (t) => {
+      t = (t || '').trim(); if (!t) return;
+      res.replaceChildren();
+      const conv = K.chatIA({ compacto: true, cabeza: false, uso: false, sugerencias: false, alto: 'min(46vh,420px)', inicial: t });
+      zonaIA.replaceChildren(el('div', { class: 'ia-tarjeta' }, [
+        el('div', { class: 'ia-tarjeta-cabeza' }, [el('span', { class: 'ia-chispa', text: '✦' }), el('strong', { text: 'Respuesta de tu asistente' }),
+          el('button', { class: 'icono-btn', style: 'background:transparent;color:var(--suave)', 'aria-label': 'Cerrar respuesta', on: () => zonaIA.replaceChildren() }, icono('cerrar', 18))]),
+        conv.nodo]));
+    };
+    const { caja, inp } = cajaBusca(conIA ? 'Busca o pregúntale a la IA…' : '¿Qué necesitas? Ej. harina, vender, clientes', () => buscarGlobal(res, conIA ? preguntarIA : null));
+    if (conIA) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); preguntarIA(inp.value); } });
+    c.append(el('section', { class: 'buscador-inicio' + (conIA ? ' con-ia' : '') }, [
       el('canvas', { 'data-orbe': 'breathing', 'data-tinta': n.tema?.boton || '#0B1F3A', 'data-fondo': n.tema?.fondo || '#F6F5F2', style: 'width:96px;height:96px', 'aria-hidden': 'true' }),
       el('h2', { text: '¿Qué necesitas hoy?' }), caja,
-      el('div', { class: 'atajos' }, opciones.map((k) => el('button', { on: () => ir(k), text: texto(k) }))), res
+      conIA ? el('p', { class: 'ayuda', text: 'Escribe tu pregunta y presiona Enter para que te responda la IA con tus datos.' }) : null,
+      el('div', { class: 'atajos' }, opciones.map((k) => el('button', { on: () => ir(k), text: texto(k) }))), zonaIA, res
     ]));
     setTimeout(() => inp.focus(), 50);
+  }
+  // Otros estilos: botón flotante para preguntarle a la IA
+  if (estilo !== 'buscador' && iaDisponible()) {
+    const fab = el('button', { class: 'ia-fab', 'aria-label': 'Preguntar a la IA', on: () => K.hojaIA() }, [
+      el('canvas', { 'data-orbe': 'breathing', 'data-tinta': n.tema?.acento || '#C9A227', 'data-fondo': n.tema?.menu || n.tema?.boton || '#0B1F3A', style: 'width:26px;height:26px', 'aria-hidden': 'true' }),
+      el('span', { text: 'Pregúntale a la IA' })]);
+    c.append(fab);
   }
   const resumen = el('section', { class: 'cifras' }, [cifra('Vendido hoy', '…'), cifra('Ventas hoy', '…'), cifra('Productos', '…'), cifra('Por acabarse', '…')]);
   const ult = el('section', { class: 'lista' });
@@ -535,18 +556,20 @@ async function pInicio(c) {
 }
 const cifra = (k, v) => el('div', { class: 'cifra' }, [el('span', { text: k }), el('strong', { text: v })]);
 let turnoBusca = 0;
-async function buscarGlobal(res) {
+const iaDisponible = () => visibles().includes('asistente');
+async function buscarGlobal(res, preguntarIA) {
   const turno = ++turnoBusca;
   const t = E.busca.trim().toLowerCase();
   if (!t) return res.replaceChildren();
+  const filaIA = preguntarIA ? el('button', { class: 'renglon fila-ia', on: () => preguntarIA(E.busca) }, [el('span', { class: 'ia-chispa', text: '✦' }), el('div', { class: 'info' }, [el('strong', { text: 'Preguntar a la IA' }), el('span', { text: `“${E.busca.trim()}”` })]), el('span', { class: 'num', text: 'Enter' })]) : null;
   const acciones = visibles().filter((k) => k !== 'inicio' && (texto(k).toLowerCase().includes(t) || PANTALLAS[k].desc.toLowerCase().includes(t)))
     .map((k) => el('button', { class: 'renglon', on: () => ir(k) }, [icono(PANTALLAS[k].icono), el('div', { class: 'info' }, [el('strong', { text: texto(k) }), el('span', { text: PANTALLAS[k].desc })])]));
   if (E.modulos.includes('inventario')) { try { await cargarProductos(); } catch { /* sin productos */ } }
   if (turno !== turnoBusca) return;   // ya escribió otra cosa
   const prods = filtrar(E.productos, t, ['nombre', 'sku', 'codigo_barras']).slice(0, 8).map((p) =>
     el('button', { class: 'renglon', on: () => { E.carrito = []; if (agregar(p)) ir('vender'); } }, [icono('productos'), el('div', { class: 'info' }, [el('strong', { text: p.nombre }), el('span', { text: `Quedan ${fmtCant(E.stock[p.id])} · toca para venderlo` })]), el('span', { class: 'num', text: q(p.precio) })]));
-  res.replaceChildren(...acciones, ...prods);
-  if (!acciones.length && !prods.length) res.append(el('div', { class: 'vacio', text: `No encontré "${E.busca}".` }));
+  res.replaceChildren(...(filaIA ? [filaIA] : []), ...acciones, ...prods);
+  if (!acciones.length && !prods.length && !filaIA) res.append(el('div', { class: 'vacio', text: `No encontré "${E.busca}".` }));
 }
 const fmtCant = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 });
 
